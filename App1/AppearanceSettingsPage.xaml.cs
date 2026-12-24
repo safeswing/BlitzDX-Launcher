@@ -14,10 +14,9 @@ namespace App1;
 public sealed partial class AppearanceSettingsPage : UserControl
 {
     private WindowId _windowId;
-    private Action<string, string, string?>? _save;
+    private Action<string, string?>? _save;
     private bool _initializing;
     private string _theme = "Match System";
-    private string _accent = "Blue";
     private string? _fontUri;
 
     public AppearanceSettingsPage()
@@ -27,15 +26,13 @@ public sealed partial class AppearanceSettingsPage : UserControl
 
     public void Initialize(
         string theme,
-        string accent,
         string? fontUri,
         WindowId windowId,
-        Action<string, string, string?> save)
+        Action<string, string?> save)
     {
         _windowId = windowId;
         _save = save;
         _theme = theme;
-        _accent = accent;
         _fontUri = fontUri;
         _initializing = true;
 
@@ -43,14 +40,6 @@ public sealed partial class AppearanceSettingsPage : UserControl
         {
             "Dark" => 1,
             "White" => 2,
-            _ => 0
-        };
-        AccentComboBox.SelectedIndex = accent switch
-        {
-            "Green" => 1,
-            "Yellow" => 2,
-            "Cyan" => 3,
-            "Purple" => 4,
             _ => 0
         };
         SelectedFontText.Text = string.IsNullOrWhiteSpace(fontUri)
@@ -67,17 +56,6 @@ public sealed partial class AppearanceSettingsPage : UserControl
         }
 
         _theme = item.Content?.ToString() ?? "Match System";
-        SaveChanges();
-    }
-
-    private void AccentComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_initializing || AccentComboBox.SelectedItem is not ComboBoxItem item)
-        {
-            return;
-        }
-
-        _accent = item.Content?.ToString() ?? "Blue";
         SaveChanges();
     }
 
@@ -125,25 +103,9 @@ public sealed partial class AppearanceSettingsPage : UserControl
         }
     }
 
-    private void ResetToDefaultButton_Click(object sender, RoutedEventArgs e)
-    {
-        // Suppress intermediate SelectionChanged events while resetting both selectors.
-        _initializing = true;
-        _theme = "Match System";
-        _accent = "Blue";
-        _fontUri = null;
-        ThemeComboBox.SelectedIndex = 0;
-        AccentComboBox.SelectedIndex = 0;
-        SelectedFontText.Text = "Default system font";
-        _initializing = false;
-
-        AppearanceStatusText.Text = "Appearance settings restored to defaults.";
-        SaveChanges();
-    }
-
     private void SaveChanges()
     {
-        _save?.Invoke(_theme, _accent, _fontUri);
+        _save?.Invoke(_theme, _fontUri);
     }
 
     private static string? ReadTrueTypeFamilyName(string path)

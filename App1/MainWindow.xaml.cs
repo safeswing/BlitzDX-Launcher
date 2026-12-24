@@ -68,7 +68,6 @@ public sealed partial class MainWindow : Window
 
         SettingsPageControl.Initialize(
             _config.AppearanceTheme,
-            _config.AccentColor,
             _config.CustomFontUri,
             AppWindow.Id,
             SaveAppearanceSettings);
@@ -771,10 +770,9 @@ public sealed partial class MainWindow : Window
 
     #region Appearance settings
 
-    private void SaveAppearanceSettings(string theme, string accent, string? fontUri)
+    private void SaveAppearanceSettings(string theme, string? fontUri)
     {
         _config.AppearanceTheme = theme;
-        _config.AccentColor = accent;
         _config.CustomFontUri = fontUri;
         SaveLauncherConfig();
         ApplySavedAppearance();
@@ -788,8 +786,6 @@ public sealed partial class MainWindow : Window
             "White" => ElementTheme.Light,
             _ => ElementTheme.Default
         };
-
-        ApplyAccentColor(_config.AccentColor);
 
         if (!string.IsNullOrWhiteSpace(_config.CustomFontUri))
         {
@@ -807,102 +803,10 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            // Remove the app-level overrides first, then clear fonts applied directly to
-            // existing controls so WinUI's default font resources can take over again.
             Application.Current.Resources.Remove("ContentControlThemeFontFamily");
             Application.Current.Resources.Remove("TextControlThemeFontFamily");
             ClearFontFromVisualTree(RootGrid);
         }
-    }
-
-    private void ApplyAccentColor(string? accentName)
-    {
-        Color accent = (accentName ?? "Blue") switch
-        {
-            "Green" => Color.FromArgb(255, 22, 163, 74),
-            "Yellow" => Color.FromArgb(255, 202, 138, 4),
-            "Cyan" => Color.FromArgb(255, 8, 145, 178),
-            "Purple" => Color.FromArgb(255, 147, 51, 234),
-            _ => Color.FromArgb(255, 0, 120, 212)
-        };
-
-        Color white = Color.FromArgb(255, 255, 255, 255);
-        Color black = Color.FromArgb(255, 0, 0, 0);
-        Color light1 = BlendColor(accent, white, 0.22);
-        Color light2 = BlendColor(accent, white, 0.42);
-        Color light3 = BlendColor(accent, white, 0.62);
-        Color dark1 = BlendColor(accent, black, 0.22);
-        Color dark2 = BlendColor(accent, black, 0.42);
-        Color dark3 = BlendColor(accent, black, 0.62);
-        Color disabled = BlendColor(accent, RootGrid.ActualTheme == ElementTheme.Dark
-            ? Color.FromArgb(255, 75, 75, 75)
-            : Color.FromArgb(255, 190, 190, 190), 0.55);
-
-        // Accent text uses a stronger shade for readability. Accent-filled controls
-        // get a contrasting foreground, rather than inheriting ordinary body text.
-        bool lightTheme = RootGrid.ActualTheme == ElementTheme.Light ||
-                          RootGrid.RequestedTheme == ElementTheme.Light;
-        Color accentText = lightTheme ? dark1 : light1;
-        Color textOnAccent = GetRelativeLuminance(accent) > 0.48 ? black : white;
-
-        var accentBrush = new SolidColorBrush(accent);
-        var light1Brush = new SolidColorBrush(light1);
-        var dark1Brush = new SolidColorBrush(dark1);
-        var disabledBrush = new SolidColorBrush(disabled);
-        var accentTextBrush = new SolidColorBrush(accentText);
-        var textOnAccentBrush = new SolidColorBrush(textOnAccent);
-
-        void SetResource(string key, object value)
-        {
-            // Application scope makes the palette available to flyouts and every page;
-            // window scope ensures local ThemeResource lookups refresh immediately.
-            Application.Current.Resources[key] = value;
-            RootGrid.Resources[key] = value;
-        }
-
-        SetResource("SystemAccentColor", accent);
-        SetResource("SystemAccentColorLight1", light1);
-        SetResource("SystemAccentColorLight2", light2);
-        SetResource("SystemAccentColorLight3", light3);
-        SetResource("SystemAccentColorDark1", dark1);
-        SetResource("SystemAccentColorDark2", dark2);
-        SetResource("SystemAccentColorDark3", dark3);
-
-        SetResource("AccentFillColorDefaultBrush", accentBrush);
-        SetResource("AccentFillColorSecondaryBrush", light1Brush);
-        SetResource("AccentFillColorTertiaryBrush", dark1Brush);
-        SetResource("AccentFillColorDisabledBrush", disabledBrush);
-        SetResource("AccentFillColorSelectedTextBackgroundBrush", accentBrush);
-        SetResource("AccentTextFillColorPrimaryBrush", accentTextBrush);
-        SetResource("AccentTextFillColorSecondaryBrush", accentTextBrush);
-        SetResource("AccentTextFillColorTertiaryBrush", dark1Brush);
-        SetResource("AccentTextFillColorDisabledBrush", disabledBrush);
-        SetResource("TextOnAccentFillColorPrimaryBrush", textOnAccentBrush);
-        SetResource("TextOnAccentFillColorSecondaryBrush", textOnAccentBrush);
-        SetResource("AccentControlElevationBorderBrush", accentBrush);
-        SetResource("SystemControlHighlightAccentBrush", accentBrush);
-    }
-
-    private static double GetRelativeLuminance(Color color)
-    {
-        static double Linearize(byte channel)
-        {
-            double value = channel / 255.0;
-            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
-        }
-
-        return (0.2126 * Linearize(color.R)) +
-               (0.7152 * Linearize(color.G)) +
-               (0.0722 * Linearize(color.B));
-    }
-
-    private static Color BlendColor(Color source, Color target, double amount)
-    {
-        byte Blend(byte a, byte b) => (byte)Math.Clamp(a + ((b - a) * amount), 0, 255);
-        return Color.FromArgb(255,
-            Blend(source.R, target.R),
-            Blend(source.G, target.G),
-            Blend(source.B, target.B));
     }
 
     private static void ApplyFontToVisualTree(DependencyObject root, FontFamily fontFamily)
@@ -1712,7 +1616,6 @@ public sealed partial class MainWindow : Window
         public string? AccountAvatarUrl { get; set; }
         public string? AuthProvider { get; set; }
         public string AppearanceTheme { get; set; } = "Match System";
-        public string AccentColor { get; set; } = "Blue";
         public string? CustomFontUri { get; set; }
         public List<string> IgnoredInstallPaths { get; set; } = new();
     }

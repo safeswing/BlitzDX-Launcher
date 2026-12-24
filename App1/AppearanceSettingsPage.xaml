@@ -58,26 +58,6 @@
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </StackPanel>
 
-            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-            <StackPanel Spacing="8">
-                <TextBlock Text="Accent Color"
-                           FontSize="15"
-                           FontWeight="SemiBold"
-                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                <ComboBox x:Name="AccentComboBox"
-                          Width="260"
-                          HorizontalAlignment="Left"
-                          SelectedIndex="0"
-                          SelectionChanged="AccentComboBox_SelectionChanged">
-                    <ComboBoxItem Content="Blue" />
-                    <ComboBoxItem Content="Green" />
-                    <ComboBoxItem Content="Yellow" />
-                    <ComboBoxItem Content="Cyan" />
-                    <ComboBoxItem Content="Purple" />
-                </ComboBox>
-            </StackPanel>
-
             <TextBlock x:Name="AppearanceStatusText"
                        FontSize="11"
                        TextWrapping="Wrap"

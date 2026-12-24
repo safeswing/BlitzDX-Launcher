@@ -8,10 +8,9 @@ namespace App1;
 public sealed partial class SettingsPage : UserControl
 {
     private string _theme = "Match System";
-    private string _accent = "Blue";
     private string? _fontUri;
     private WindowId _windowId;
-    private Action<string, string, string?>? _saveAppearance;
+    private Action<string, string?>? _saveAppearance;
     private bool _initialized;
 
     public event EventHandler? BackRequested;
@@ -24,13 +23,11 @@ public sealed partial class SettingsPage : UserControl
 
     public void Initialize(
         string? theme,
-        string? accent,
         string? fontUri,
         WindowId windowId,
-        Action<string, string, string?> saveAppearance)
+        Action<string, string?> saveAppearance)
     {
         _theme = string.IsNullOrWhiteSpace(theme) ? "Match System" : theme;
-        _accent = string.IsNullOrWhiteSpace(accent) ? "Blue" : accent;
         _fontUri = fontUri;
         _windowId = windowId;
         _saveAppearance = saveAppearance;
@@ -66,17 +63,16 @@ public sealed partial class SettingsPage : UserControl
     private void ShowAppearance()
     {
         var page = new AppearanceSettingsPage();
-        page.Initialize(_theme, _accent, _fontUri, _windowId, OnAppearanceChanged);
+        page.Initialize(_theme, _fontUri, _windowId, OnAppearanceChanged);
         SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void OnAppearanceChanged(string theme, string accent, string? fontUri)
+    private void OnAppearanceChanged(string theme, string? fontUri)
     {
         _theme = theme;
-        _accent = accent;
         _fontUri = fontUri;
-        _saveAppearance?.Invoke(_theme, _accent, _fontUri);
+        _saveAppearance?.Invoke(_theme, _fontUri);
     }
 
     private void BackButton_Click(object sender, RoutedEventArgs e)
