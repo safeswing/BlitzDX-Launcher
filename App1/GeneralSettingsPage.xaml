@@ -3,31 +3,78 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Grid RowSpacing="10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <TextBlock Text="General"
-                   FontSize="23"
-                   FontWeight="SemiBold"
-                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-        <TextBlock Grid.Row="1"
-                   Text="General launcher preferences."
-                   FontSize="13"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Border Grid.Row="2"
-                Margin="0,16,0,0"
-                Background="{ThemeResource LayerFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="18"
-                VerticalAlignment="Top">
-            <TextBlock Text="More general settings will appear here."
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       TextWrapping="Wrap" />
-        </Border>
-    </Grid>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="General"
+                       FontSize="23"
+                       FontWeight="SemiBold"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+            <TextBlock Grid.Row="1"
+                       Text="Choose where new installations go and which release channel updates use."
+                       FontSize="13"
+                       TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Border Grid.Row="2"
+                    Margin="0,16,0,0"
+                    Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18"
+                    VerticalAlignment="Top">
+                <StackPanel Spacing="24">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Default install folder"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <TextBlock x:Name="InstallPathText"
+                                   Text="Checking for a writable folder..."
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Button Content="Change"
+                                HorizontalAlignment="Left"
+                                Click="ChangeInstallPathButton_Click" />
+                        <TextBlock Text="BlitzX Hub tries Program Files first, then Documents. Changing this affects new installs and downloads; existing installations stay where they are."
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Update channel"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <ComboBox x:Name="UpdateChannelComboBox"
+                                  Width="220"
+                                  HorizontalAlignment="Left"
+                                  SelectionChanged="UpdateChannelComboBox_SelectionChanged">
+                            <ComboBoxItem Content="Stable" />
+                            <ComboBoxItem Content="Beta Only" />
+                            <ComboBoxItem Content="Alpha Only" />
+                            <ComboBoxItem Content="All" />
+                        </ComboBox>
+                        <TextBlock Text="The Update button searches this channel for the newest release."
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="GeneralStatusText"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -17,6 +18,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
@@ -35,7 +37,9 @@ public sealed partial class MainWindow : Window
 
     private static readonly HttpClient GitHubAuthHttp = CreateGitHubAuthClient();
     private readonly GitHubReleaseService _releaseService = new();
+    private readonly GitHubNewsService _newsService = new();
     private readonly ObservableCollection<GitHubRelease> _visibleReleases = new();
+    private readonly ObservableCollection<GitHubNewsItem> _visibleNews = new();
     private readonly ObservableCollection<BlitzDXInstallation> _detectedInstallations = new();
     private readonly LauncherConfig _config = LoadLauncherConfig();
 
@@ -45,6 +49,13 @@ public sealed partial class MainWindow : Window
     private GitHubProfile? _githubProfile;
     private Flyout? _accountFlyout;
     private CancellationTokenSource? _deviceFlowCancellation;
+    private CancellationTokenSource? _transferCancellation;
+    private GitHubRelease? _pendingUpdateRelease;
+    private GitHubRelease? _activeTransferRelease;
+    private bool _transferRunning;
+    private Stopwatch? _transferSpeedWatch;
+    private long _transferInitialBytes;
+    private bool _transferSpeedStarted;
 
     private static string AppDataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlitzX Hub");
@@ -52,6 +63,10 @@ public sealed partial class MainWindow : Window
     private static string ConfigFilePath => Path.Combine(AppDataDirectory, "config.json");
     private static string EncryptedCredentialPath => Path.Combine(AppDataDirectory, "github.credential");
     private static string DefaultInstallRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "BlitzX", "Engine");
+    private static string DocumentsInstallRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BlitzX", "Engine");
+    private static string LegacyLocalInstallRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlitzX", "Engine");
 
     public MainWindow()
@@ -63,6 +78,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
 
         ReleaseListView.ItemsSource = _visibleReleases;
+        NewsListView.ItemsSource = _visibleNews;
         InstallationCardsList.ItemsSource = _detectedInstallations;
         RootNavigationView.SelectedItem = HomeNavItem;
 
@@ -70,7 +86,11 @@ public sealed partial class MainWindow : Window
             _config.AppearanceTheme,
             _config.CustomFontUri,
             AppWindow.Id,
-            SaveAppearanceSettings);
+            SaveAppearanceSettings,
+            _config.InstallRootPath ?? ResolveDefaultInstallRoot(),
+            SaveInstallRootPath,
+            _config.UpdateChannel,
+            SaveUpdateChannel);
         SettingsPageControl.BackRequested += SettingsPageControl_BackRequested;
         SettingsPageControl.ContentViewChanged += (_, _) => ApplySavedAppearance();
         ApplySavedAppearance();
@@ -106,6 +126,8 @@ public sealed partial class MainWindow : Window
         NetworkInformation.NetworkStatusChanged -= NetworkInformation_NetworkStatusChanged;
         _deviceFlowCancellation?.Cancel();
         _deviceFlowCancellation?.Dispose();
+        _transferCancellation?.Cancel();
+        _transferCancellation?.Dispose();
     }
 
     #region Window shell and connectivity
@@ -136,11 +158,10 @@ public sealed partial class MainWindow : Window
         }
 
         NetworkStatusText.Text = online ? "Online" : "Offline Mode";
-        NetworkStatusIcon.Glyph = online ? "\uF385" : "\uF384";
-        NetworkStatusIcon.Foreground = new SolidColorBrush(online
+        NetworkStatusDot.Background = new SolidColorBrush(online
             ? Color.FromArgb(255, 91, 190, 135)
             : Color.FromArgb(255, 220, 154, 76));
-        ToolTipService.SetToolTip(NetworkStatusIcon, online
+        ToolTipService.SetToolTip(NetworkStatusDot, online
             ? "Windows reports internet connectivity."
             : "No internet connection is currently available.");
     }
@@ -163,6 +184,9 @@ public sealed partial class MainWindow : Window
             case "Releases":
                 await ShowReleaseBrowserAsync();
                 break;
+            case "News":
+                await ShowNewsAsync();
+                break;
         }
     }
 
@@ -170,7 +194,9 @@ public sealed partial class MainWindow : Window
     {
         SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
+        NewsView.Visibility = Visibility.Collapsed;
         HomeView.Visibility = Visibility.Visible;
+        FadeIn(HomeView);
         RootNavigationView.SelectedItem = HomeNavItem;
     }
 
@@ -179,7 +205,9 @@ public sealed partial class MainWindow : Window
         _accountFlyout?.Hide();
         HomeView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
+        NewsView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Visible;
+        FadeIn(SettingsView);
         RootNavigationView.SelectedItem = null;
         ApplySavedAppearance();
     }
@@ -193,7 +221,9 @@ public sealed partial class MainWindow : Window
     {
         HomeView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Collapsed;
+        NewsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Visible;
+        FadeIn(ReleaseBrowser);
 
         if (_allReleases.Count == 0 || forceRefresh)
         {
@@ -202,6 +232,27 @@ public sealed partial class MainWindow : Window
         else
         {
             ApplyCurrentFilter();
+        }
+    }
+
+    private async Task ShowNewsAsync(bool forceRefresh = false)
+    {
+        HomeView.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = Visibility.Collapsed;
+        ReleaseBrowser.Visibility = Visibility.Collapsed;
+        NewsView.Visibility = Visibility.Visible;
+        NewsArticlePanel.Visibility = Visibility.Collapsed;
+        FadeIn(NewsView);
+
+        if (_visibleNews.Count == 0 || forceRefresh)
+        {
+            await LoadNewsAsync(forceRefresh);
+        }
+        else
+        {
+            NewsStatusText.Text = $"{_visibleNews.Count} news item{(_visibleNews.Count == 1 ? string.Empty : "s")}";
+            NewsListView.Visibility = Visibility.Visible;
+            NewsEmptyPanel.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -214,9 +265,12 @@ public sealed partial class MainWindow : Window
         ShowOnlyHomePanel(SearchingPanel);
         _selectedInstallation = null;
         _detectedInstallations.Clear();
-        DefaultInstallRootText.Text = $"New BlitzDX installations will use: {DefaultInstallRoot}";
+        string? installRoot = GetOrResolveInstallRoot();
+        DefaultInstallRootText.Text = installRoot is null
+            ? "Choose a writable install location before downloading a release."
+            : $"New BlitzDX installations will use: {installRoot}";
 
-        IReadOnlyList<BlitzDXInstallation> found = await Task.Run(FindBlitzDXInstallations);
+        IReadOnlyList<BlitzDXInstallation> found = await Task.Run(() => FindBlitzDXInstallations(installRoot));
         var ignored = new HashSet<string>(
             _config.IgnoredInstallPaths ?? new List<string>(),
             StringComparer.OrdinalIgnoreCase);
@@ -265,7 +319,7 @@ public sealed partial class MainWindow : Window
 
     // Deliberately searches only known locations to a shallow, bounded depth.
     // It never crawls entire drives, and a matching folder name alone is not enough.
-    private static IReadOnlyList<BlitzDXInstallation> FindBlitzDXInstallations()
+    private static IReadOnlyList<BlitzDXInstallation> FindBlitzDXInstallations(string? installRoot)
     {
         string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var roots = new List<(string Path, int MaxDepth)>
@@ -274,11 +328,17 @@ public sealed partial class MainWindow : Window
             (Path.Combine(userProfile, "Downloads"), 1),
             (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), 1),
             (DefaultInstallRoot, 1),
+            (DocumentsInstallRoot, 1),
+            (LegacyLocalInstallRoot, 1),
             (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "BlitzDX"), 1),
             (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "BlitzX"), 1),
             (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "BlitzDX"), 1),
             (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "BlitzX"), 1)
         };
+        if (!string.IsNullOrWhiteSpace(installRoot))
+        {
+            roots.Add((installRoot, 1));
+        }
 
         var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -364,7 +424,10 @@ public sealed partial class MainWindow : Window
 
     private static bool ShouldSkipDirectory(string name)
     {
-        return name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+        return name.Contains(".stage-", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains(".payload-", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains(".backup-", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
                name.Equals(".vs", StringComparison.OrdinalIgnoreCase) ||
                name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) ||
                name.Equals("packages", StringComparison.OrdinalIgnoreCase) ||
@@ -473,6 +536,24 @@ public sealed partial class MainWindow : Window
         InstallationSummaryPanel.Visibility = Visibility.Collapsed;
         UpdatePanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
+        FadeIn(panel);
+    }
+
+    private static void FadeIn(UIElement element)
+    {
+        element.Opacity = 0;
+        var storyboard = new Storyboard();
+        var fade = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(160),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, element);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        storyboard.Children.Add(fade);
+        storyboard.Begin();
     }
 
     private void SelectInstallation(BlitzDXInstallation installation)
@@ -563,6 +644,44 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void ChooseInstallRootButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? selectedPath = await PickInstallRootAsync();
+        if (selectedPath is null)
+        {
+            return;
+        }
+
+        if (SaveInstallRootPath(selectedPath))
+        {
+            await ScanForInstallationsAsync();
+        }
+        else
+        {
+            await ShowMessageAsync("Folder isn't writable", "Choose a folder where BlitzX Hub can create files.");
+        }
+    }
+
+    private async Task<string?> PickInstallRootAsync()
+    {
+        try
+        {
+            var picker = new FolderPicker(AppWindow.Id)
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                CommitButtonText = "Use install folder",
+                ViewMode = PickerViewMode.List
+            };
+            var folder = await picker.PickSingleFolderAsync();
+            return folder?.Path;
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageAsync("Couldn't choose an install folder", ex.Message);
+            return null;
+        }
+    }
+
     private async void ScanAgainButton_Click(object sender, RoutedEventArgs e)
     {
         await ScanForInstallationsAsync();
@@ -594,6 +713,58 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void LaunchInstallationButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: BlitzDXInstallation installation })
+        {
+            return;
+        }
+
+        SelectInstallation(installation);
+        string[] binaryDirectories =
+        {
+            installation.FolderPath,
+            Path.Combine(installation.FolderPath, "bin"),
+            Path.Combine(installation.FolderPath, "bin", "x64"),
+            Path.Combine(installation.FolderPath, "x64"),
+            Path.Combine(installation.FolderPath, "bin", "x86"),
+            Path.Combine(installation.FolderPath, "bin", "Win64")
+        };
+        string[] executableNames =
+        {
+            "BlitzDX.exe",
+            "Blitz3D.exe",
+            "BlitzIDE.exe",
+            "BlitzEditor.exe",
+            "BlitzEdit.exe",
+            "blitzide.exe",
+            "blitzdx.exe"
+        };
+        string? executablePath = binaryDirectories
+            .SelectMany(directory => executableNames.Select(name => Path.Combine(directory, name)))
+            .FirstOrDefault(File.Exists);
+
+        if (executablePath is null)
+        {
+            ShowMessage("Couldn't find BlitzDX", "This installation doesn't contain BlitzDX.exe, Blitz3D.exe, or a recognized Blitz editor executable.");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = executablePath,
+                WorkingDirectory = Path.GetDirectoryName(executablePath) ?? installation.FolderPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Couldn't launch BlitzDX", ex.Message);
+        }
+    }
+
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: BlitzDXInstallation installation })
@@ -608,29 +779,52 @@ public sealed partial class MainWindow : Window
 
         ShowOnlyHomePanel(UpdatePanel);
         UpdateLoadingRing.IsActive = true;
-        UpdateStatusText.Text = "Checking for the latest stable release...";
+        string channelLabel = _config.UpdateChannel switch
+        {
+            "Beta" => "Beta Only",
+            "Alpha" => "Alpha Only",
+            "All" => "All",
+            _ => "Stable"
+        };
+        UpdateChannelHeadingText.Text = $"Latest {channelLabel} release";
+        UpdateStatusText.Text = $"Checking for the latest {channelLabel.ToLowerInvariant()} release...";
         LatestStableDetailsPanel.Visibility = Visibility.Collapsed;
 
         try
         {
             _allReleases = await _releaseService.GetAllReleasesAsync(forceRefresh: true);
-            GitHubRelease? latestStable = GitHubReleaseService
-                .FilterReleases(_allReleases, ReleaseFilter.Stable)
+            ReleaseFilter selectedChannel = _config.UpdateChannel switch
+            {
+                "Beta" => ReleaseFilter.Beta,
+                "Alpha" => ReleaseFilter.Alpha,
+                "All" => ReleaseFilter.All,
+                _ => ReleaseFilter.Stable
+            };
+            GitHubRelease? latestRelease = GitHubReleaseService
+                .FilterReleases(_allReleases, selectedChannel)
                 .FirstOrDefault();
 
-            if (latestStable is null)
+            if (latestRelease is null)
             {
-                UpdateStatusText.Text = "No stable release is currently available.";
+                UpdateStatusText.Text = $"No {channelLabel.ToLowerInvariant()} release is currently available.";
                 return;
             }
 
-            LatestStableName.Text = latestStable.DisplayName;
-            LatestStableTag.Text = latestStable.TagName;
-            LatestStableDate.Text = latestStable.PublishedLabel;
-            LatestStableAsset.Text = latestStable.AssetLabel;
-            LatestStableChannelText.Text = "STABLE";
+            _pendingUpdateRelease = latestRelease;
+
+            LatestStableName.Text = latestRelease.DisplayName;
+            LatestStableTag.Text = latestRelease.TagName;
+            LatestStableDate.Text = latestRelease.PublishedLabel;
+            LatestStableAsset.Text = latestRelease.AssetLabel;
+            LatestStableChannelText.Text = latestRelease.BadgeLabel;
+            bool sameVersion = _selectedInstallation.ParsedVersion is Version installedVersion &&
+                TryParseReleaseVersion(latestRelease.TagName, out Version? latestVersion) &&
+                latestVersion <= installedVersion;
+            InstallLatestUpdateButton.IsEnabled = latestRelease.HasDownloadAsset && !sameVersion;
             LatestStableDetailsPanel.Visibility = Visibility.Visible;
-            UpdateStatusText.Text = "Latest stable version found.";
+            UpdateStatusText.Text = sameVersion
+                ? "This installation is already up to date."
+                : $"Latest {channelLabel.ToLowerInvariant()} release found. Your current files will be kept during the upgrade.";
         }
         catch (Exception ex)
         {
@@ -642,11 +836,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void RedirectToReleasesButton_Click(object sender, RoutedEventArgs e)
+    private async void InstallLatestUpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        _currentFilter = ReleaseFilter.Stable;
-        UpdateFilterButtonStates();
-        RootNavigationView.SelectedItem = ReleasesNavItem;
+        if (_pendingUpdateRelease is null || _selectedInstallation is null)
+        {
+            return;
+        }
+
+        await RunReleaseTransferAsync(_pendingUpdateRelease, _selectedInstallation.FolderPath, isUpgrade: true);
+    }
+
+    private async void UpdateWhatsNewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdateRelease is not null)
+        {
+            await ShowReleaseNotesAsync(_pendingUpdateRelease);
+        }
     }
 
     private void BackToInstallationButton_Click(object sender, RoutedEventArgs e)
@@ -704,6 +909,75 @@ public sealed partial class MainWindow : Window
         UpdateFilterButtonStates();
     }
 
+    private async Task LoadNewsAsync(bool forceRefresh)
+    {
+        NewsStatusText.Text = "Loading news...";
+        NewsListView.Visibility = Visibility.Visible;
+        NewsEmptyPanel.Visibility = Visibility.Collapsed;
+        NewsArticlePanel.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            IReadOnlyList<GitHubNewsItem> items = await _newsService.GetNewsAsync(forceRefresh);
+            _visibleNews.Clear();
+            foreach (GitHubNewsItem item in items)
+            {
+                _visibleNews.Add(item);
+            }
+
+            NewsStatusText.Text = $"{items.Count} news item{(items.Count == 1 ? string.Empty : "s")}";
+            NewsListView.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            NewsEmptyPanel.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            NewsEmptyText.Text = "No news is available.";
+        }
+        catch (Exception ex)
+        {
+            _visibleNews.Clear();
+            NewsStatusText.Text = $"Couldn't load repository news: {ex.Message}";
+            NewsEmptyText.Text = "News couldn't be loaded. Check your connection and refresh.";
+            NewsListView.Visibility = Visibility.Collapsed;
+            NewsEmptyPanel.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void RefreshNewsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowNewsAsync(forceRefresh: true);
+    }
+
+    private void NewsListView_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not GitHubNewsItem item)
+        {
+            return;
+        }
+
+        NewsArticleTitleText.Text = item.Title ?? string.Empty;
+        NewsArticleTitleText.Visibility = item.TitleVisibility;
+        NewsArticleDescriptionText.Text = item.Description ?? string.Empty;
+        NewsArticleDescriptionText.Visibility = item.DescriptionVisibility;
+        NewsArticleTagsItemsControl.ItemsSource = item.Tags;
+        NewsArticleTagsItemsControl.Visibility = item.TagsVisibility;
+        NewsArticleDivider.Visibility =
+            (!string.IsNullOrWhiteSpace(item.Title) || item.Tags.Count > 0) &&
+            !string.IsNullOrWhiteSpace(item.Description)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        NewsListView.Visibility = Visibility.Collapsed;
+        NewsEmptyPanel.Visibility = Visibility.Collapsed;
+        NewsArticlePanel.Visibility = Visibility.Visible;
+        NewsArticlePanel.ChangeView(null, 0, null);
+        FadeIn(NewsArticlePanel);
+    }
+
+    private void BackToNewsButton_Click(object sender, RoutedEventArgs e)
+    {
+        NewsArticlePanel.Visibility = Visibility.Collapsed;
+        NewsListView.Visibility = _visibleNews.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        NewsEmptyPanel.Visibility = _visibleNews.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ReleaseFilterButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton button || button.Tag is not string filterTag)
@@ -740,29 +1014,448 @@ public sealed partial class MainWindow : Window
         if (sender is Button { Tag: GitHubRelease release } &&
             release.PreferredAsset is GitHubReleaseAsset asset)
         {
-            await OpenDownloadAsync(asset.BrowserDownloadUrl);
+            await RunReleaseTransferAsync(release, destinationPath: null, isUpgrade: false);
         }
     }
 
-    private async Task OpenDownloadAsync(string downloadUrl)
+    private async void ReleaseNotesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        if (sender is Button { Tag: GitHubRelease release })
         {
-            ReleaseStatusText.Text = "The download URL is invalid.";
+            await ShowReleaseNotesAsync(release);
+        }
+    }
+
+    private async Task ShowReleaseNotesAsync(GitHubRelease release)
+    {
+        var notes = new TextBlock
+        {
+            Text = FormatReleaseNotes(release.Body),
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            FontSize = 13
+        };
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = release.PublishedLabel,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 145, 145, 145))
+        });
+        content.Children.Add(new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.FromArgb(255, 110, 110, 110))
+        });
+        content.Children.Add(notes);
+
+        var scrollViewer = new ScrollViewer
+        {
+            Content = content,
+            Width = 640,
+            Height = 480,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        var dialog = new ContentDialog
+        {
+            Title = $"What's New · {release.TagName}",
+            Content = scrollViewer,
+            CloseButtonText = "Close",
+            XamlRoot = RootGrid.XamlRoot
+        };
+        await dialog.ShowAsync();
+    }
+
+    private static string FormatReleaseNotes(string? markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown))
+        {
+            return "No release notes were provided for this version.";
+        }
+
+        string[] lines = markdown.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            line = Regex.Replace(line, @"!\[([^\]]*)\]\([^)]+\)", "$1");
+            line = Regex.Replace(line, @"\[([^\]]+)\]\(([^)]+)\)", "$1 ($2)");
+            line = Regex.Replace(line, @"^\s{0,3}#{1,6}\s*", string.Empty);
+            line = Regex.Replace(line, @"^\s*[-*+]\s+", "• ");
+            line = Regex.Replace(line, @"<[^>]+>", string.Empty);
+            lines[i] = line.Replace("**", string.Empty)
+                .Replace("__", string.Empty)
+                .Replace("~~", string.Empty)
+                .Replace("`", string.Empty);
+        }
+
+        return string.Join(Environment.NewLine, lines).Trim();
+    }
+
+    private async Task RunReleaseTransferAsync(GitHubRelease release, string? destinationPath, bool isUpgrade)
+    {
+        if (_transferRunning || release.PreferredAsset is not GitHubReleaseAsset asset)
+        {
+            return;
+        }
+
+        string? targetPath = destinationPath;
+        if (targetPath is null)
+        {
+            string? installRoot = GetOrResolveInstallRoot();
+            if (installRoot is null)
+            {
+                installRoot = await PickInstallRootAsync();
+                if (installRoot is null)
+                {
+                    return;
+                }
+
+                if (!SaveInstallRootPath(installRoot))
+                {
+                    await ShowMessageAsync("Folder isn't writable", "Choose a folder where BlitzX Hub can create files.");
+                    return;
+                }
+            }
+
+            targetPath = GetNewInstallationPath(installRoot, release.TagName);
+        }
+
+        _transferRunning = true;
+        _activeTransferRelease = release;
+        _transferCancellation = new CancellationTokenSource();
+        _transferSpeedWatch = Stopwatch.StartNew();
+        _transferInitialBytes = 0;
+        _transferSpeedStarted = false;
+        TransferTitleText.Text = "Downloading...";
+        TransferDetailText.Text = $"{release.DisplayName} · {asset.Name}";
+        TransferProgressBar.Value = 0;
+        TransferProgressBar.IsIndeterminate = false;
+        TransferAmountText.Text = "0 MB";
+        TransferPercentText.Text = "0%";
+        TransferCancelButton.IsEnabled = true;
+        TransferDoneButton.IsEnabled = false;
+        TransferPanel.Visibility = Visibility.Visible;
+        FadeIn(TransferPanel);
+
+        try
+        {
+            var progress = new Progress<DownloadProgress>(UpdateTransferProgress);
+            string archivePath = await ReleaseDownloader.DownloadAsync(
+                asset.BrowserDownloadUrl,
+                progress,
+                _transferCancellation.Token);
+
+            TransferTitleText.Text = isUpgrade ? "Upgrading..." : "Installing...";
+            TransferDetailText.Text = isUpgrade
+                ? "Download complete. Applying the new engine files while keeping your existing data."
+                : "Download complete. Adding BlitzDX to your Home installations.";
+            TransferProgressBar.Value = 100;
+            TransferPercentText.Text = "100%";
+            TransferCancelButton.IsEnabled = false;
+
+            await Task.Run(() => InstallReleaseArchive(archivePath, targetPath, release.TagName));
+            await ScanForInstallationsAsync();
+            BlitzDXInstallation? installed = _detectedInstallations.FirstOrDefault(item =>
+                string.Equals(item.FolderPath, targetPath, StringComparison.OrdinalIgnoreCase));
+            if (installed is not null)
+            {
+                SelectInstallation(installed);
+            }
+            ShowHome();
+
+            TransferTitleText.Text = "Done";
+            TransferDetailText.Text = isUpgrade
+                ? "BlitzDX was upgraded. Your existing files and data were kept."
+                : "BlitzDX is installed and ready in Home.";
+            TransferDoneButton.IsEnabled = true;
+        }
+        catch (OperationCanceledException)
+        {
+            TransferTitleText.Text = "Download canceled";
+            TransferDetailText.Text = "The partial download was kept. Start this release again to resume it.";
+            TransferCancelButton.IsEnabled = false;
+            TransferDoneButton.IsEnabled = true;
+        }
+        catch (Exception ex)
+        {
+            TransferTitleText.Text = "Transfer failed";
+            TransferDetailText.Text = ex.Message;
+            TransferCancelButton.IsEnabled = false;
+            TransferDoneButton.IsEnabled = true;
+        }
+        finally
+        {
+            _transferRunning = false;
+            _transferCancellation?.Dispose();
+            _transferCancellation = null;
+        }
+    }
+
+    private void UpdateTransferProgress(DownloadProgress progress)
+    {
+        if (!_transferSpeedStarted)
+        {
+            _transferInitialBytes = progress.BytesDownloaded;
+            _transferSpeedWatch?.Restart();
+            _transferSpeedStarted = true;
+        }
+
+        double downloadedMb = progress.BytesDownloaded / (1024d * 1024d);
+        long transferredBytes = Math.Max(0, progress.BytesDownloaded - _transferInitialBytes);
+        double elapsedSeconds = Math.Max(0.001, _transferSpeedWatch?.Elapsed.TotalSeconds ?? 0.001);
+        string speedLabel = FormatTransferSpeed(transferredBytes / elapsedSeconds);
+        if (progress.TotalBytes is long totalBytes && totalBytes > 0)
+        {
+            double totalMb = totalBytes / (1024d * 1024d);
+            double percent = Math.Clamp(progress.BytesDownloaded * 100d / totalBytes, 0, 100);
+            TransferProgressBar.IsIndeterminate = false;
+            TransferProgressBar.Value = percent;
+            TransferAmountText.Text = $"{downloadedMb:0.0} MB of {totalMb:0.0} MB · {speedLabel}";
+            TransferPercentText.Text = $"{percent:0}%";
+        }
+        else
+        {
+            TransferProgressBar.IsIndeterminate = true;
+            TransferAmountText.Text = $"{downloadedMb:0.0} MB downloaded · {speedLabel}";
+            TransferPercentText.Text = "";
+        }
+    }
+
+    private static string FormatTransferSpeed(double bytesPerSecond)
+    {
+        const double kibibyte = 1024d;
+        if (bytesPerSecond >= kibibyte * kibibyte * kibibyte)
+        {
+            return $"{bytesPerSecond / (kibibyte * kibibyte * kibibyte):0.0} GB/s";
+        }
+        if (bytesPerSecond >= kibibyte * kibibyte)
+        {
+            return $"{bytesPerSecond / (kibibyte * kibibyte):0.0} MB/s";
+        }
+
+        return $"{bytesPerSecond / kibibyte:0} KB/s";
+    }
+
+    private void TransferCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_transferRunning)
+        {
+            TransferCancelButton.IsEnabled = false;
+            TransferDetailText.Text = "Canceling download...";
+            _transferCancellation?.Cancel();
+        }
+    }
+
+    private async void TransferWhatsNewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTransferRelease is not null)
+        {
+            await ShowReleaseNotesAsync(_activeTransferRelease);
+        }
+    }
+
+    private void TransferDoneButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_transferRunning)
+        {
+            TransferPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static string GetNewInstallationPath(string installRoot, string releaseTag)
+    {
+        string folderVersion = TryParseReleaseVersion(releaseTag, out Version? version)
+            ? $"v{version}"
+            : releaseTag;
+        foreach (char invalidCharacter in Path.GetInvalidFileNameChars())
+        {
+            folderVersion = folderVersion.Replace(invalidCharacter, '-');
+        }
+
+        folderVersion = folderVersion.Trim().Trim('.');
+        if (string.IsNullOrWhiteSpace(folderVersion))
+        {
+            folderVersion = "Unknown";
+        }
+
+        return Path.Combine(installRoot, $"BlitzDX-{folderVersion}");
+    }
+
+    private static bool TryParseReleaseVersion(string value, out Version? version)
+    {
+        Match match = Regex.Match(value, @"(?i)(?:^|[^a-z0-9])v?(\d+(?:\.\d+){1,3})(?:$|[^a-z0-9])");
+        version = null;
+        return match.Success && Version.TryParse(match.Groups[1].Value, out version);
+    }
+
+    private static void InstallReleaseArchive(string archivePath, string destinationPath, string releaseTag)
+    {
+        string destination = Path.GetFullPath(destinationPath);
+        string parent = Path.GetDirectoryName(destination)
+            ?? throw new InvalidOperationException("The installation folder has no parent directory.");
+        Directory.CreateDirectory(parent);
+
+        string name = Path.GetFileName(destination);
+        string stagePath = Path.Combine(parent, $".{name}.stage-{Guid.NewGuid():N}");
+        string payloadPath = Path.Combine(parent, $".{name}.payload-{Guid.NewGuid():N}");
+        string backupPath = Path.Combine(parent, $".{name}.backup-{Guid.NewGuid():N}");
+        bool oldMoved = false;
+
+        try
+        {
+            Directory.CreateDirectory(stagePath);
+            Directory.CreateDirectory(payloadPath);
+            if (Directory.Exists(destination))
+            {
+                CopyDirectoryContents(destination, stagePath);
+            }
+
+            ExtractReleaseArchive(archivePath, payloadPath);
+            string packageRoot = FindPackageRoot(payloadPath);
+            CopyDirectoryContents(packageRoot, stagePath);
+
+            string versionText = TryParseReleaseVersion(releaseTag, out Version? version)
+                ? $"v{version}"
+                : releaseTag.Trim();
+            File.WriteAllText(Path.Combine(stagePath, "version.txt"), versionText);
+            File.WriteAllText(
+                Path.Combine(stagePath, "blitzx-install.json"),
+                JsonSerializer.Serialize(new { product = "BlitzDX", version = versionText }, new JsonSerializerOptions { WriteIndented = true }));
+
+            if (!IsValidInstallation(stagePath))
+            {
+                throw new InvalidDataException("This ZIP doesn't contain the BlitzDX editor/compiler and runtime files needed for an installation.");
+            }
+
+            if (Directory.Exists(destination))
+            {
+                Directory.Move(destination, backupPath);
+                oldMoved = true;
+            }
+
+            try
+            {
+                Directory.Move(stagePath, destination);
+            }
+            catch
+            {
+                if (oldMoved && !Directory.Exists(destination) && Directory.Exists(backupPath))
+                {
+                    Directory.Move(backupPath, destination);
+                    oldMoved = false;
+                }
+
+                throw;
+            }
+
+            if (oldMoved && Directory.Exists(backupPath))
+            {
+                try
+                {
+                    Directory.Delete(backupPath, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The new install is active; a leftover backup is safe to remove later.
+                }
+            }
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(stagePath);
+            DeleteTemporaryDirectory(payloadPath);
+        }
+    }
+
+    private static void ExtractReleaseArchive(string archivePath, string extractionRoot)
+    {
+        string root = Path.GetFullPath(extractionRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using var archive = ZipFile.OpenRead(archivePath);
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.FullName))
+            {
+                continue;
+            }
+
+            string relativePath = entry.FullName
+                .Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(relativePath) || ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+            {
+                throw new InvalidDataException("The release ZIP contains an unsafe path or link.");
+            }
+
+            string targetPath = Path.GetFullPath(Path.Combine(root, relativePath));
+            if (!targetPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("The release ZIP contains a path outside its install folder.");
+            }
+
+            if (entry.Name.Length == 0)
+            {
+                Directory.CreateDirectory(targetPath);
+                continue;
+            }
+
+            string? targetParent = Path.GetDirectoryName(targetPath);
+            if (targetParent is not null)
+            {
+                Directory.CreateDirectory(targetParent);
+            }
+
+            using Stream input = entry.Open();
+            using var output = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            input.CopyTo(output);
+        }
+    }
+
+    private static string FindPackageRoot(string extractionRoot)
+    {
+        string[] files = Directory.GetFiles(extractionRoot);
+        string[] directories = Directory.GetDirectories(extractionRoot);
+        return files.Length == 0 && directories.Length == 1 ? directories[0] : extractionRoot;
+    }
+
+    private static void CopyDirectoryContents(string sourcePath, string destinationPath)
+    {
+        Directory.CreateDirectory(destinationPath);
+        foreach (string sourceFile in Directory.GetFiles(sourcePath))
+        {
+            if ((File.GetAttributes(sourceFile) & FileAttributes.ReparsePoint) != 0)
+            {
+                continue;
+            }
+            File.Copy(sourceFile, Path.Combine(destinationPath, Path.GetFileName(sourceFile)), overwrite: true);
+        }
+
+        foreach (string sourceDirectory in Directory.GetDirectories(sourcePath))
+        {
+            var directory = new DirectoryInfo(sourceDirectory);
+            if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                continue;
+            }
+
+            CopyDirectoryContents(sourceDirectory, Path.Combine(destinationPath, directory.Name));
+        }
+    }
+
+    private static void DeleteTemporaryDirectory(string path)
+    {
+        if (!Directory.Exists(path))
+        {
             return;
         }
 
         try
         {
-            bool opened = await Launcher.LaunchUriAsync(uri);
-            ReleaseStatusText.Text = opened
-                ? "Download opened in your browser."
-                : "Windows couldn't open the download link.";
+            Directory.Delete(path, recursive: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ReleaseStatusText.Text = $"Couldn't open the download: {ex.Message}";
+            // A cleanup failure must not roll back an install that already committed.
         }
     }
 
@@ -1551,6 +2244,92 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private string? GetOrResolveInstallRoot()
+    {
+        if (!string.IsNullOrWhiteSpace(_config.InstallRootPath))
+        {
+            if (CanWriteToDirectory(_config.InstallRootPath))
+            {
+                return _config.InstallRootPath;
+            }
+
+            if (string.Equals(_config.InstallRootPath, DefaultInstallRoot, StringComparison.OrdinalIgnoreCase) &&
+                CanWriteToDirectory(DocumentsInstallRoot))
+            {
+                _config.InstallRootPath = DocumentsInstallRoot;
+                SaveLauncherConfig();
+                SettingsPageControl.SetInstallRootPath(DocumentsInstallRoot);
+                return DocumentsInstallRoot;
+            }
+
+            return null;
+        }
+
+        string? path = ResolveDefaultInstallRoot();
+        if (path is not null)
+        {
+            _config.InstallRootPath = path;
+            SaveLauncherConfig();
+        }
+
+        return path;
+    }
+
+    private static string? ResolveDefaultInstallRoot()
+    {
+        if (CanWriteToDirectory(DefaultInstallRoot))
+        {
+            return DefaultInstallRoot;
+        }
+
+        return CanWriteToDirectory(DocumentsInstallRoot) ? DocumentsInstallRoot : null;
+    }
+
+    private bool SaveInstallRootPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !CanWriteToDirectory(path))
+        {
+            return false;
+        }
+
+        string normalizedPath = Path.GetFullPath(path);
+        _config.InstallRootPath = normalizedPath;
+        SaveLauncherConfig();
+        SettingsPageControl.SetInstallRootPath(normalizedPath);
+        return true;
+    }
+
+    private void SaveUpdateChannel(string channel)
+    {
+        _config.UpdateChannel = channel is "Beta" or "Alpha" or "All" ? channel : "Stable";
+        SaveLauncherConfig();
+    }
+
+    private static bool CanWriteToDirectory(string path)
+    {
+        string? probePath = null;
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            Directory.CreateDirectory(fullPath);
+            probePath = Path.Combine(fullPath, $".blitzx-write-check-{Guid.NewGuid():N}.tmp");
+            using (new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+
+            File.Delete(probePath);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            if (probePath is not null && File.Exists(probePath))
+            {
+                try { File.Delete(probePath); } catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException) { }
+            }
+            return false;
+        }
+    }
+
     private static HttpClient CreateGitHubAuthClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -1611,11 +2390,13 @@ public sealed partial class MainWindow : Window
     private sealed class LauncherConfig
     {
         public string? SelectedInstallPath { get; set; }
+        public string? InstallRootPath { get; set; }
         public string? AccountLogin { get; set; }
         public string? AccountName { get; set; }
         public string? AccountAvatarUrl { get; set; }
         public string? AuthProvider { get; set; }
         public string AppearanceTheme { get; set; } = "Match System";
+        public string UpdateChannel { get; set; } = "Stable";
         public string? CustomFontUri { get; set; }
         public List<string> IgnoredInstallPaths { get; set; } = new();
     }
@@ -1666,7 +2447,7 @@ public sealed class BlitzDXInstallation
         FolderName = directory.Name;
         FolderPath = directory.FullName;
         LastModifiedUtc = directory.LastWriteTimeUtc;
-        ParsedVersion = ReadManifestVersion(directory.FullName) ?? ParseVersion(directory.Name);
+        ParsedVersion = ReadVersionFile(directory.FullName) ?? ParseVersion(directory.Name);
         VersionLabel = ParsedVersion is null ? "Unknown Version" : $"v{ParsedVersion}";
         ModifiedLabel = $"Modified {LastModifiedUtc.ToLocalTime():MMM d, yyyy}";
     }
@@ -1680,26 +2461,21 @@ public sealed class BlitzDXInstallation
 
     public static BlitzDXInstallation FromDirectory(DirectoryInfo directory) => new(directory);
 
-    private static Version? ReadManifestVersion(string folderPath)
+    private static Version? ReadVersionFile(string folderPath)
     {
-        string manifestPath = Path.Combine(folderPath, "blitzx-install.json");
-        if (!File.Exists(manifestPath))
+        string versionPath = Path.Combine(folderPath, "version.txt");
+        if (!File.Exists(versionPath))
         {
             return null;
         }
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            if (document.RootElement.TryGetProperty("version", out JsonElement versionElement) &&
-                Version.TryParse(versionElement.GetString(), out Version? version))
-            {
-                return version;
-            }
+            return ParseVersion(File.ReadAllText(versionPath).Trim());
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The folder name remains a fallback for older installs.
+            // The folder name remains the fallback when version.txt is missing or unreadable.
         }
 
         return null;

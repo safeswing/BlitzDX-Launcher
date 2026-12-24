@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -127,13 +128,12 @@ public sealed class GitHubReleaseService
                 !release.HasKeyword("beta") &&
                 !release.HasKeyword("alpha")),
 
-            // Every GitHub prerelease is included in both experimental filters,
-            // even when its tag does not explicitly contain the matching word.
+            // Untagged prereleases default to beta; alpha releases stay in the alpha channel.
             ReleaseFilter.Beta => ordered.Where(release =>
-                release.IsPrerelease || release.HasKeyword("beta")),
+                release.HasKeyword("beta") ||
+                (release.IsPrerelease && !release.HasKeyword("alpha"))),
 
-            ReleaseFilter.Alpha => ordered.Where(release =>
-                release.IsPrerelease || release.HasKeyword("alpha")),
+            ReleaseFilter.Alpha => ordered.Where(release => release.HasKeyword("alpha")),
 
             _ => ordered
         };
@@ -223,6 +223,9 @@ public sealed class GitHubRelease
     [JsonPropertyName("created_at")]
     public string? CreatedAt { get; set; }
 
+    [JsonPropertyName("body")]
+    public string? Body { get; set; }
+
     [JsonPropertyName("prerelease")]
     public bool IsPrerelease { get; set; }
 
@@ -263,8 +266,7 @@ public sealed class GitHubRelease
 
     [JsonIgnore]
     public GitHubReleaseAsset? PreferredAsset =>
-        Assets.FirstOrDefault(asset => asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-        ?? Assets.FirstOrDefault();
+        Assets.FirstOrDefault(asset => asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
 
     [JsonIgnore]
     public bool HasDownloadAsset => PreferredAsset is not null;
@@ -307,4 +309,129 @@ public sealed class GitHubReleaseAsset
     public string SizeLabel => Size <= 0
         ? "Size unavailable"
         : $"{Size / (1024d * 1024d):0.#} MB";
+}
+
+public sealed record DownloadProgress(long BytesDownloaded, long? TotalBytes);
+
+public static class ReleaseDownloader
+{
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    public static async Task<string> DownloadAsync(
+        string downloadUrl,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new InvalidDataException("The release download URL must use HTTPS.");
+        }
+
+        string downloadDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "BlitzX Hub", "Downloads");
+        Directory.CreateDirectory(downloadDirectory);
+
+        string key = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(downloadUrl)));
+        string partialPath = Path.Combine(downloadDirectory, $"{key}.partial");
+        string completedPath = Path.Combine(downloadDirectory, $"{key}.zip");
+        if (File.Exists(completedPath))
+        {
+            return completedPath;
+        }
+
+        long existingBytes = File.Exists(partialPath) ? new FileInfo(partialPath).Length : 0;
+        using HttpResponseMessage response = await SendWithRetryAsync(uri, existingBytes, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existingBytes > 0)
+        {
+            File.Delete(partialPath);
+            return await DownloadAsync(downloadUrl, progress, cancellationToken);
+        }
+        response.EnsureSuccessStatusCode();
+
+        bool append = existingBytes > 0 && response.StatusCode == HttpStatusCode.PartialContent;
+        if (append && response.Content.Headers.ContentRange?.From != existingBytes)
+        {
+            throw new InvalidDataException("The server returned an unexpected download range. Try again to restart the download.");
+        }
+        if (!append)
+        {
+            existingBytes = 0;
+        }
+
+        long? totalBytes = response.Content.Headers.ContentRange?.Length ??
+            (response.Content.Headers.ContentLength is long contentLength
+                ? contentLength + existingBytes
+                : null);
+        progress?.Report(new DownloadProgress(existingBytes, totalBytes));
+
+        await using Stream input = await response.Content.ReadAsStreamAsync(cancellationToken);
+        long downloaded = existingBytes;
+        await using (var output = new FileStream(
+            partialPath,
+            append ? FileMode.Append : FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            128 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan))
+        {
+            byte[] buffer = new byte[128 * 1024];
+            while (true)
+            {
+                int read = await input.ReadAsync(buffer, cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                downloaded += read;
+                progress?.Report(new DownloadProgress(downloaded, totalBytes));
+            }
+
+            await output.FlushAsync(cancellationToken);
+        }
+
+        if (totalBytes is long expectedBytes && downloaded != expectedBytes)
+        {
+            throw new EndOfStreamException("The download stopped before the complete release was received. Try again to resume it.");
+        }
+
+        File.Move(partialPath, completedPath, overwrite: true);
+        return completedPath;
+    }
+
+    private static async Task<HttpResponseMessage> SendWithRetryAsync(
+        Uri uri,
+        long existingBytes,
+        CancellationToken cancellationToken)
+    {
+        const int maxRetries = 4;
+        for (int attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.AcceptEncoding.ParseAdd("identity");
+            if (existingBytes > 0)
+            {
+                request.Headers.Range = new RangeHeaderValue(existingBytes, null);
+            }
+
+            try
+            {
+                return await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            }
+            catch (HttpRequestException) when (!cancellationToken.IsCancellationRequested && attempt < maxRetries)
+            {
+                int delayMilliseconds = 500 * (1 << attempt);
+                await Task.Delay(delayMilliseconds, cancellationToken);
+            }
+        }
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("BlitzX-Hub/1.0");
+        return client;
+    }
 }

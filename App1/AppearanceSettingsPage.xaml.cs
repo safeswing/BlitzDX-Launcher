@@ -108,6 +108,18 @@ public sealed partial class AppearanceSettingsPage : UserControl
         _save?.Invoke(_theme, _fontUri);
     }
 
+    private void ResetToDefaultButton_Click(object sender, RoutedEventArgs e)
+    {
+        _initializing = true;
+        _theme = "Match System";
+        _fontUri = null;
+        ThemeComboBox.SelectedIndex = 0;
+        SelectedFontText.Text = "Default system font";
+        _initializing = false;
+        AppearanceStatusText.Text = "Default appearance restored.";
+        SaveChanges();
+    }
+
     private static string? ReadTrueTypeFamilyName(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);

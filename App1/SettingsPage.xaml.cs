@@ -9,12 +9,25 @@ public sealed partial class SettingsPage : UserControl
 {
     private string _theme = "Match System";
     private string? _fontUri;
+    private string _installRootPath = string.Empty;
     private WindowId _windowId;
     private Action<string, string?>? _saveAppearance;
+    private Func<string, bool>? _saveInstallRoot;
+    private Action<string>? _saveUpdateChannel;
+    private string _updateChannel = "Stable";
     private bool _initialized;
 
     public event EventHandler? BackRequested;
     public event EventHandler? ContentViewChanged;
+
+    public void SetInstallRootPath(string path)
+    {
+        _installRootPath = path;
+        if (SettingsContentHost.Content is GeneralSettingsPage page)
+        {
+            page.SetInstallRootPath(path);
+        }
+    }
 
     public SettingsPage()
     {
@@ -25,12 +38,20 @@ public sealed partial class SettingsPage : UserControl
         string? theme,
         string? fontUri,
         WindowId windowId,
-        Action<string, string?> saveAppearance)
+        Action<string, string?> saveAppearance,
+        string? installRootPath,
+        Func<string, bool> saveInstallRoot,
+        string? updateChannel,
+        Action<string> saveUpdateChannel)
     {
         _theme = string.IsNullOrWhiteSpace(theme) ? "Match System" : theme;
         _fontUri = fontUri;
         _windowId = windowId;
         _saveAppearance = saveAppearance;
+        _installRootPath = installRootPath ?? string.Empty;
+        _saveInstallRoot = saveInstallRoot;
+        _updateChannel = string.IsNullOrWhiteSpace(updateChannel) ? "Stable" : updateChannel;
+        _saveUpdateChannel = saveUpdateChannel;
         _initialized = true;
 
         SettingsCategoryList.SelectedIndex = 0;
@@ -56,8 +77,25 @@ public sealed partial class SettingsPage : UserControl
 
     private void ShowGeneral()
     {
-        SettingsContentHost.Content = new GeneralSettingsPage();
+        var page = new GeneralSettingsPage();
+        page.Initialize(_installRootPath, _updateChannel, _windowId, SaveGeneralSettings);
+        SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool SaveGeneralSettings(string? installRootPath, string updateChannel)
+    {
+        if (!string.IsNullOrWhiteSpace(installRootPath) &&
+            !string.Equals(installRootPath, _installRootPath, StringComparison.OrdinalIgnoreCase) &&
+            _saveInstallRoot?.Invoke(installRootPath) != true)
+        {
+            return false;
+        }
+
+        _installRootPath = installRootPath ?? string.Empty;
+        _updateChannel = updateChannel;
+        _saveUpdateChannel?.Invoke(_updateChannel);
+        return true;
     }
 
     private void ShowAppearance()

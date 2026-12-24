@@ -22,18 +22,19 @@
                   IsPaneToggleButtonVisible="True"
                   PaneToggleRequested="AppTitleBar_PaneToggleRequested">
             <TitleBar.IconSource>
-                <FontIconSource Glyph="&#xE7C3;" />
+                <BitmapIconSource UriSource="ms-appx:///Blitz-BlueAccent-extra-large.png"
+                                  ShowAsMonochrome="False" />
             </TitleBar.IconSource>
             <TitleBar.RightHeader>
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center"
                             Spacing="8"
                             Margin="0,0,14,0">
-                    <FontIcon x:Name="NetworkStatusIcon"
-                              FontFamily="Segoe Fluent Icons"
-                              Glyph="&#xF385;"
-                              FontSize="16"
-                              Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                    <Border x:Name="NetworkStatusDot"
+                            Width="8"
+                            Height="8"
+                            CornerRadius="4"
+                            Background="{ThemeResource SystemFillColorSuccessBrush}" />
                     <TextBlock x:Name="NetworkStatusText"
                                Text="Checking connection..."
                                FontSize="12"
@@ -58,7 +59,13 @@
                 <NavigationViewItem x:Name="ReleasesNavItem"
                                     Content="Releases"
                                     Icon="Download"
-                                    Tag="Releases" />
+                                    Tag="Releases">
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="News"
+                                            Icon="Page"
+                                            Tag="News" />
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <NavigationView.PaneFooter>
@@ -160,6 +167,8 @@
                                             <Button Content="Choose BlitzDX folder"
                                                     Style="{StaticResource AccentButtonStyle}"
                                                     Click="BrowseForFolderButton_Click" />
+                                            <Button Content="Choose install location"
+                                                    Click="ChooseInstallRootButton_Click" />
                                             <Button Content="Scan again" Click="ScanAgainButton_Click" />
                                         </StackPanel>
                                         <TextBlock x:Name="DefaultInstallRootText"
@@ -230,6 +239,11 @@
                                                             <StackPanel Grid.Column="2"
                                                                         VerticalAlignment="Center"
                                                                         Spacing="8">
+                                                                <Button Content="Launch"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        Tag="{Binding}"
+                                                                        Style="{StaticResource AccentButtonStyle}"
+                                                                        Click="LaunchInstallationButton_Click" />
                                                                 <Button Content="Open in File Explorer"
                                                                         HorizontalAlignment="Stretch"
                                                                         Tag="{Binding}"
@@ -269,7 +283,8 @@
                                                    FontWeight="SemiBold"
                                                    CharacterSpacing="100"
                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                        <TextBlock Text="Latest stable release"
+                                        <TextBlock x:Name="UpdateChannelHeadingText"
+                                                   Text="Latest stable release"
                                                    FontSize="23"
                                                    FontWeight="SemiBold"
                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
@@ -310,10 +325,15 @@
                                                        FontSize="12"
                                                        TextWrapping="Wrap"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Button Content="Redirect to Releases"
-                                                    HorizontalAlignment="Left"
-                                                    Style="{StaticResource AccentButtonStyle}"
-                                                    Click="RedirectToReleasesButton_Click" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button x:Name="UpdateWhatsNewButton"
+                                                        Content="What's New"
+                                                        Click="UpdateWhatsNewButton_Click" />
+                                                <Button x:Name="InstallLatestUpdateButton"
+                                                        Content="Install update"
+                                                        Style="{StaticResource AccentButtonStyle}"
+                                                        Click="InstallLatestUpdateButton_Click" />
+                                            </StackPanel>
                                         </StackPanel>
                                         <Button Content="Back"
                                                 HorizontalAlignment="Left"
@@ -438,13 +458,20 @@
                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                                TextWrapping="Wrap" />
                                                 </StackPanel>
-                                                <Button Grid.Column="1"
-                                                        Tag="{Binding}"
-                                                        Content="Download"
-                                                        VerticalAlignment="Center"
-                                                        IsEnabled="{x:Bind HasDownloadAsset}"
-                                                        Style="{StaticResource AccentButtonStyle}"
-                                                        Click="ReleaseDownloadButton_Click" />
+                                                <StackPanel Grid.Column="1"
+                                                            VerticalAlignment="Center"
+                                                            Spacing="8">
+                                                    <Button Content="What's New"
+                                                            Tag="{Binding}"
+                                                            HorizontalAlignment="Stretch"
+                                                            Click="ReleaseNotesButton_Click" />
+                                                    <Button Tag="{Binding}"
+                                                            Content="Download"
+                                                            HorizontalAlignment="Stretch"
+                                                            IsEnabled="{x:Bind HasDownloadAsset}"
+                                                            Style="{StaticResource AccentButtonStyle}"
+                                                            Click="ReleaseDownloadButton_Click" />
+                                                </StackPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -468,9 +495,243 @@
                         </Grid>
                     </Grid>
 
+                    <!-- Repository News files. -->
+                    <Grid x:Name="NewsView" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="34,28,34,20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="BLITZDX"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="120"
+                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="News"
+                                           FontSize="29"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Text="Updates from the BlitzDX repository."
+                                           FontSize="13"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="Refresh"
+                                    Click="RefreshNewsButton_Click" />
+                        </Grid>
+
+                        <TextBlock x:Name="NewsStatusText"
+                                   Grid.Row="1"
+                                   Text="Loading news..."
+                                   Margin="34,0,34,12"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+
+                        <Grid Grid.Row="2" Margin="34,0,34,24">
+                            <ListView x:Name="NewsListView"
+                                      Background="Transparent"
+                                      BorderThickness="0"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="True"
+                                      ItemClick="NewsListView_ItemClick"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="local:GitHubNewsItem">
+                                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="11"
+                                                Padding="18"
+                                                Margin="0,0,0,10">
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Text="{x:Bind Title}"
+                                                           Visibility="{x:Bind TitleVisibility}"
+                                                           FontSize="18"
+                                                           FontWeight="SemiBold"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                                <TextBlock Text="{x:Bind Description}"
+                                                           Visibility="{x:Bind DescriptionVisibility}"
+                                                           FontSize="13"
+                                                           MaxLines="3"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <Border Height="1"
+                                                        Visibility="{x:Bind TagsVisibility}"
+                                                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                                <ItemsControl ItemsSource="{x:Bind Tags}"
+                                                              Visibility="{x:Bind TagsVisibility}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                                    CornerRadius="5"
+                                                                    Padding="8,3">
+                                                                <TextBlock Text="{Binding}"
+                                                                           FontSize="10"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <StackPanel x:Name="NewsEmptyPanel"
+                                        Visibility="Collapsed"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Spacing="8">
+                                <FontIcon Glyph="&#xE8A5;"
+                                          FontFamily="Segoe Fluent Icons"
+                                          FontSize="28"
+                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                          HorizontalAlignment="Center" />
+                                <TextBlock x:Name="NewsEmptyText"
+                                           Text="No news is available."
+                                           FontSize="14"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+
+                            <ScrollViewer x:Name="NewsArticlePanel"
+                                          Visibility="Collapsed"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel MaxWidth="900" Spacing="16" HorizontalAlignment="Left">
+                                    <Button Content="Back to News"
+                                            HorizontalAlignment="Left"
+                                            Click="BackToNewsButton_Click" />
+                                    <TextBlock x:Name="NewsArticleTitleText"
+                                               Visibility="Collapsed"
+                                               FontSize="30"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <ItemsControl x:Name="NewsArticleTagsItemsControl"
+                                                  Visibility="Collapsed">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                        CornerRadius="5"
+                                                        Padding="8,3">
+                                                    <TextBlock Text="{Binding}"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border x:Name="NewsArticleDivider"
+                                            Visibility="Collapsed"
+                                            Height="1"
+                                            Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <TextBlock x:Name="NewsArticleDescriptionText"
+                                               Visibility="Collapsed"
+                                               FontSize="15"
+                                               LineHeight="23"
+                                               TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+
                     <!-- SETTINGS: its own in-app category navigation and content surface. -->
                     <Grid x:Name="SettingsView" Visibility="Collapsed">
-                        <local:SettingsPage x:Name="SettingsPageControl" />
+                    <local:SettingsPage x:Name="SettingsPageControl" />
+                    </Grid>
+
+                    <!-- Compact, nonblocking native WinUI download status. -->
+                    <Grid x:Name="TransferPanel"
+                          Visibility="Collapsed"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Bottom"
+                          Margin="0,0,22,22">
+                        <Border Width="430"
+                                MaxWidth="{Binding ActualWidth, ElementName=WorkspaceGrid}"
+                                Padding="20"
+                                CornerRadius="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom">
+                            <StackPanel Spacing="12">
+                                <StackPanel Spacing="5">
+                                    <TextBlock x:Name="TransferTitleText"
+                                               Text="Downloading..."
+                                               FontSize="20"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock x:Name="TransferDetailText"
+                                               Text="Preparing your release."
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+
+                                <ProgressBar x:Name="TransferProgressBar"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             Value="0"
+                                             Height="6" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TransferAmountText"
+                                               Text="0 MB"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="TransferPercentText"
+                                               Grid.Column="1"
+                                               Text="0%"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            Spacing="8">
+                                    <Button x:Name="TransferWhatsNewButton"
+                                            Content="What's New"
+                                            Click="TransferWhatsNewButton_Click" />
+                                    <Button x:Name="TransferCancelButton"
+                                            Content="Cancel"
+                                            Click="TransferCancelButton_Click" />
+                                    <Button x:Name="TransferDoneButton"
+                                            Content="Done"
+                                            IsEnabled="False"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Click="TransferDoneButton_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </Grid>
             </NavigationView.Content>
