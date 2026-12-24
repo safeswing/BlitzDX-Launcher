@@ -5,513 +5,409 @@
     xmlns:local="using:App1"
     Title="BlitzX Hub">
 
-    <Grid x:Name="RootGrid" Background="Transparent">
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="Base" />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
-            <RowDefinition Height="68" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="224" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="350" />
-        </Grid.ColumnDefinitions>
 
-        <!-- Application header -->
-        <Border Grid.Row="0"
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                Background="#E6101721"
-                BorderBrush="#303C4C"
-                BorderThickness="0,0,0,1">
-            <Grid Margin="24,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!-- Native WinUI 3 title bar. The OS caption buttons remain system-managed. -->
+        <TitleBar x:Name="AppTitleBar"
+                  Grid.Row="0"
+                  Title="BlitzX Hub"
+                  Subtitle="BlitzDX Launcher"
+                  IsPaneToggleButtonVisible="True"
+                  PaneToggleRequested="AppTitleBar_PaneToggleRequested">
+            <TitleBar.IconSource>
+                <FontIconSource Glyph="&#xE7C3;" />
+            </TitleBar.IconSource>
+        </TitleBar>
 
-                <Border Width="34"
-                        Height="34"
-                        CornerRadius="9"
-                        Background="#FF247A9B"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="BX"
-                               FontSize="14"
-                               FontWeight="Bold"
-                               Foreground="White"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
-                </Border>
+        <!-- Native NavigationView provides the app's primary navigation shell. -->
+        <NavigationView x:Name="RootNavigationView"
+                        Grid.Row="1"
+                        PaneDisplayMode="Left"
+                        IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False"
+                        SelectionChanged="RootNavigationView_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="HomeNavItem"
+                                    Content="Home"
+                                    Icon="Home"
+                                    Tag="Home" />
+                <NavigationViewItem x:Name="ReleasesNavItem"
+                                    Content="Releases"
+                                    Icon="Download"
+                                    Tag="Releases" />
+            </NavigationView.MenuItems>
 
-                <StackPanel Grid.Column="1"
-                            Margin="12,0,0,0"
-                            VerticalAlignment="Center"
-                            Spacing="1">
-                    <TextBlock Text="BlitzX Hub"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#FFF0F4FA" />
-                    <TextBlock Text="BlitzDX launcher"
-                               FontSize="11"
-                               Foreground="#FF8E9BAE" />
-                </StackPanel>
-
-                <TextBlock Grid.Column="2"
-                           Text="ENGINE RELEASES"
-                           FontSize="10"
-                           CharacterSpacing="150"
-                           Foreground="#FF8190A4"
-                           VerticalAlignment="Center" />
-            </Grid>
-        </Border>
-
-        <!-- Navigation -->
-        <Border Grid.Row="1"
-                Grid.Column="0"
-                Background="#D9121923"
-                BorderBrush="#303C4C"
-                BorderThickness="0,0,1,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Margin="16,24,16,0" Spacing="7">
-                    <TextBlock Text="WORKSPACE"
-                               Margin="12,0,0,8"
-                               FontSize="10"
-                               FontWeight="SemiBold"
-                               CharacterSpacing="130"
-                               Foreground="#FF748297" />
-
-                    <Button x:Name="HomeNavButton"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
-                            Padding="12,11"
-                            Background="#FF26394D"
-                            Foreground="#FFF3F7FC"
-                            Click="HomeNavButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon Glyph="&#xE80F;" FontFamily="Segoe Fluent Icons" FontSize="16" />
-                            <TextBlock Text="Home" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-
-                    <Button x:Name="ReleasesNavButton"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
-                            Padding="12,11"
-                            Background="Transparent"
-                            Foreground="#FFB5C0CE"
-                            Click="ReleasesNavButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="16" />
-                            <TextBlock Text="Releases" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <StackPanel Grid.Row="2" Margin="20,0,20,22" Spacing="5">
+            <NavigationView.PaneFooter>
+                <StackPanel Margin="12,8,12,16" Spacing="3">
                     <TextBlock Text="BLITZDX"
                                FontSize="10"
                                FontWeight="SemiBold"
-                               CharacterSpacing="120"
-                               Foreground="#FF748297" />
+                               CharacterSpacing="90"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     <TextBlock Text="GitHub release feed"
                                FontSize="12"
-                               Foreground="#FF9AA7B8" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
-            </Grid>
-        </Border>
+            </NavigationView.PaneFooter>
 
-        <!-- Home content -->
-        <Grid x:Name="HomeView"
-              Grid.Row="1"
-              Grid.Column="1"
-              Background="#E60D141D">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="42,48,42,42" Spacing="24">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="WELCOME TO BLITZX HUB"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   CharacterSpacing="160"
-                                   Foreground="#FF5DAAC8" />
-                        <TextBlock Text="Your BlitzDX workspace."
-                                   FontSize="36"
-                                   FontWeight="SemiBold"
-                                   TextWrapping="Wrap"
-                                   Foreground="#FFF2F5FA" />
-                        <TextBlock Text="Find engine releases and keep your BlitzDX setup up to date."
-                                   FontSize="15"
-                                   TextWrapping="Wrap"
-                                   Foreground="#FF9EABBC" />
-                    </StackPanel>
+            <NavigationView.Content>
+                <Grid x:Name="WorkspaceGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="350" />
+                    </Grid.ColumnDefinitions>
 
-                    <Border Background="#E6192634"
-                            BorderBrush="#FF304254"
-                            BorderThickness="1"
-                            CornerRadius="14"
-                            Padding="24">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="9" VerticalAlignment="Center">
-                                <TextBlock Text="BLITZDX ENGINE"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"
-                                           CharacterSpacing="140"
-                                           Foreground="#FF70BBD4" />
-                                <TextBlock Text="Build with BlitzDX."
-                                           FontSize="23"
-                                           FontWeight="SemiBold"
-                                           Foreground="#FFF0F4FA" />
-                                <TextBlock Text="Browse the latest builds and older releases from the official repository."
-                                           MaxWidth="430"
-                                           TextWrapping="Wrap"
-                                           FontSize="13"
-                                           Foreground="#FF9EABBC" />
-                            </StackPanel>
-                            <Border Grid.Column="1"
-                                    Width="58"
-                                    Height="58"
-                                    Margin="18,0,0,0"
-                                    CornerRadius="15"
-                                    Background="#FF193E53"
-                                    VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE943;"
-                                          FontFamily="Segoe Fluent Icons"
-                                          FontSize="27"
-                                          Foreground="#FF7CC8E0"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                    </Border>
-
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="QUICK ACCESS"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   CharacterSpacing="130"
-                                   Foreground="#FF8291A5" />
-                        <Button HorizontalAlignment="Left"
-                                Padding="16,11"
-                                Background="#FF1D3445"
-                                Foreground="#FFEAF5FA"
-                                Click="ReleasesNavButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE896;" FontFamily="Segoe Fluent Icons" />
-                                <TextBlock Text="Browse all releases" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-
-        <!-- Right-side downloads panel -->
-        <Border x:Name="DownloadsPanel"
-                Grid.Row="1"
-                Grid.Column="2"
-                Background="#D9111923"
-                BorderBrush="#303C4C"
-                BorderThickness="1,0,0,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="24,28,24,24" Spacing="18">
-                    <StackPanel Spacing="5">
-                        <TextBlock Text="DOWNLOADS"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   CharacterSpacing="150"
-                                   Foreground="#FF7E8DA2" />
-                        <TextBlock Text="Releases"
-                                   FontSize="25"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FFF1F5FA" />
-                    </StackPanel>
-
-                    <Border Background="#FF1A2633"
-                            BorderBrush="#FF344456"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="17">
-                        <StackPanel Spacing="12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="LATEST RELEASE"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"
-                                           CharacterSpacing="120"
-                                           Foreground="#FF83A0B4"
-                                           VerticalAlignment="Center" />
-                                <Border Grid.Column="1"
-                                        Background="#FF173D36"
-                                        CornerRadius="5"
-                                        Padding="7,3">
-                                    <TextBlock Text="LATEST"
-                                               FontSize="9"
-                                               FontWeight="Bold"
-                                               CharacterSpacing="70"
-                                               Foreground="#FF83D6B0" />
-                                </Border>
-                            </Grid>
-
-                            <StackPanel Spacing="4">
-                                <TextBlock x:Name="LatestReleaseName"
-                                           Text="Checking GitHub..."
-                                           FontSize="19"
-                                           FontWeight="SemiBold"
-                                           TextWrapping="Wrap"
-                                           Foreground="#FFF1F5FA" />
-                                <TextBlock x:Name="LatestReleaseTag"
-                                           Text=""
-                                           FontSize="12"
-                                           Foreground="#FF78BBD3" />
-                                <TextBlock x:Name="LatestReleaseDate"
-                                           Text=""
-                                           FontSize="12"
-                                           Foreground="#FF9AA7B8" />
-                            </StackPanel>
-
-                            <Border Height="1" Background="#FF344252" />
-                            <TextBlock x:Name="LatestAssetText"
-                                       Text="Waiting for release information..."
-                                       FontSize="12"
-                                       TextWrapping="Wrap"
-                                       Foreground="#FF9AA7B8" />
-
-                            <Button x:Name="DownloadLatestButton"
-                                    HorizontalAlignment="Stretch"
-                                    IsEnabled="False"
-                                    Padding="12,10"
-                                    Background="#FF19799C"
-                                    Foreground="White"
-                                    Click="DownloadLatestButton_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="9" HorizontalAlignment="Center">
-                                    <FontIcon Glyph="&#xE896;" FontFamily="Segoe Fluent Icons" />
-                                    <TextBlock Text="Download latest" />
+                    <!-- Home page content. Background is intentionally transparent for Mica. -->
+                    <Grid x:Name="HomeView" Grid.Column="0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="40,42,40,40" Spacing="26">
+                                <StackPanel Spacing="9">
+                                    <TextBlock Text="WELCOME TO BLITZX HUB"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="120"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="Your BlitzDX workspace."
+                                               FontSize="34"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="Find engine releases and keep your BlitzDX setup up to date."
+                                               FontSize="15"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                            </Button>
-                            <ProgressRing x:Name="LatestLoadingRing"
-                                          Width="20"
-                                          Height="20"
-                                          IsActive="True"
-                                          HorizontalAlignment="Center" />
-                            <TextBlock x:Name="LatestStatusText"
-                                       Text="Connecting to GitHub..."
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       Foreground="#FF8492A5" />
-                        </StackPanel>
-                    </Border>
 
-                    <Button x:Name="SeeMoreButton"
-                            HorizontalAlignment="Stretch"
-                            Padding="12,11"
-                            Background="#FF202C39"
-                            Foreground="#FFE0E8F1"
-                            Click="ReleasesNavButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="9" HorizontalAlignment="Center">
-                            <TextBlock Text="See more releases" />
-                            <FontIcon Glyph="&#xE974;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-
-                    <TextBlock Text="Release information is fetched from the official BlitzDX GitHub repository."
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="#FF77869A" />
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- In-app release browser. It replaces the home and downloads panels. -->
-        <Border x:Name="ReleaseBrowser"
-                Grid.Row="1"
-                Grid.Column="1"
-                Grid.ColumnSpan="2"
-                Background="#E60D141D"
-                Padding="34,28,34,26"
-                Visibility="Collapsed">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <Grid Grid.Row="0" Margin="0,0,0,22">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="5">
-                        <TextBlock Text="BLITZDX"
-                               FontSize="10"
-                               FontWeight="SemiBold"
-                               CharacterSpacing="150"
-                               Foreground="#FF70BBD4" />
-                        <TextBlock Text="All releases"
-                               FontSize="29"
-                               FontWeight="SemiBold"
-                               Foreground="#FFF1F5FA" />
-                        <TextBlock Text="Browse the complete release history. Newest releases appear first."
-                               FontSize="13"
-                               Foreground="#FF9EABBC" />
-                    </StackPanel>
-                    <Button Grid.Column="1"
-                        VerticalAlignment="Top"
-                        Padding="13,9"
-                        Background="#FF202C39"
-                        Foreground="#FFE0E8F1"
-                        Click="BackFromReleasesButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                            <TextBlock Text="Back to Home" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
-
-                <StackPanel Grid.Row="1"
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        Margin="0,0,0,15">
-                    <Button x:Name="AllFilterButton"
-                        Tag="All"
-                        Content="All releases"
-                        Padding="14,8"
-                        Background="#FF26394D"
-                        Foreground="#FFF3F7FC"
-                        Click="ReleaseFilterButton_Click" />
-                    <Button x:Name="StableFilterButton"
-                        Tag="Stable"
-                        Content="Stable Releases"
-                        Padding="14,8"
-                        Background="Transparent"
-                        Foreground="#FFB5C0CE"
-                        Click="ReleaseFilterButton_Click" />
-                    <Button x:Name="BetaFilterButton"
-                        Tag="Beta"
-                        Content="Beta"
-                        Padding="14,8"
-                        Background="Transparent"
-                        Foreground="#FFB5C0CE"
-                        Click="ReleaseFilterButton_Click" />
-                    <Button x:Name="AlphaFilterButton"
-                        Tag="Alpha"
-                        Content="Alpha"
-                        Padding="14,8"
-                        Background="Transparent"
-                        Foreground="#FFB5C0CE"
-                        Click="ReleaseFilterButton_Click" />
-                </StackPanel>
-
-                <Grid Grid.Row="2" Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ReleaseStatusText"
-                           Text="Loading releases..."
-                           FontSize="12"
-                           Foreground="#FF8998AB"
-                           VerticalAlignment="Center" />
-                    <Button Grid.Column="1"
-                        Content="Refresh"
-                        Padding="11,6"
-                        Background="#FF202C39"
-                        Foreground="#FFDCE6F0"
-                        Click="RefreshReleasesButton_Click" />
-                </Grid>
-
-                <Grid Grid.Row="3">
-                    <ListView x:Name="ReleaseListView"
-                          Background="Transparent"
-                          BorderThickness="0"
-                          SelectionMode="None"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="local:GitHubRelease">
-                                <Border Background="#E6192634"
-                                    BorderBrush="#FF304254"
-                                    BorderThickness="1"
-                                    CornerRadius="11"
-                                    Padding="17"
-                                    Margin="0,0,0,10">
-                                    <Grid>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="24">
+                                    <Grid ColumnSpacing="18">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="7" VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                                <TextBlock Text="{x:Bind DisplayName}"
-                                                       FontSize="17"
+                                        <StackPanel Spacing="9" VerticalAlignment="Center">
+                                            <TextBlock Text="BLITZDX ENGINE"
+                                                       FontSize="10"
                                                        FontWeight="SemiBold"
-                                                       Foreground="#FFF0F4FA"
-                                                       TextWrapping="Wrap" />
-                                                <Border Background="#FF253D4D"
-                                                    CornerRadius="4"
-                                                    Padding="6,2"
-                                                    VerticalAlignment="Center">
-                                                    <TextBlock Text="{x:Bind BadgeLabel}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="#FF8FCBE0" />
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="{x:Bind TagName}"
-                                                   FontSize="12"
-                                                   Foreground="#FF72B8D1" />
-                                            <TextBlock Text="{x:Bind PublishedLabel}"
-                                                   FontSize="11"
-                                                   Foreground="#FF93A1B2" />
-                                            <TextBlock Text="{x:Bind AssetLabel}"
-                                                   FontSize="11"
-                                                   Foreground="#FF93A1B2"
-                                                   TextWrapping="Wrap" />
+                                                       CharacterSpacing="120"
+                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            <TextBlock Text="Build with BlitzDX."
+                                                       FontSize="23"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <TextBlock Text="Browse the latest builds and older releases from the official repository."
+                                                       MaxWidth="430"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="13"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
-                                        <Button Grid.Column="1"
-                                            Tag="{Binding}"
-                                            Content="Download"
-                                            VerticalAlignment="Center"
-                                            Margin="18,0,0,0"
-                                            Padding="14,9"
-                                            Background="#FF19799C"
-                                            Foreground="White"
-                                            IsEnabled="{x:Bind HasDownloadAsset}"
-                                            Click="ReleaseDownloadButton_Click" />
+                                        <Border Grid.Column="1"
+                                                Width="56"
+                                                Height="56"
+                                                CornerRadius="14"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE943;"
+                                                      FontFamily="Segoe Fluent Icons"
+                                                      FontSize="26"
+                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center" />
+                                        </Border>
                                     </Grid>
                                 </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
 
-                    <StackPanel x:Name="ReleaseEmptyText"
-                            Visibility="Collapsed"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Spacing="8">
-                        <FontIcon Glyph="&#xE8A5;"
-                              FontFamily="Segoe Fluent Icons"
-                              FontSize="28"
-                              Foreground="#FF728297"
-                              HorizontalAlignment="Center" />
-                        <TextBlock Text="No releases match this filter."
-                               FontSize="14"
-                               Foreground="#FFAAB6C5" />
-                    </StackPanel>
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="QUICK ACCESS"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="110"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Button HorizontalAlignment="Left"
+                                            Content="Browse all releases"
+                                            Click="ReleasesNavButton_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- Right-side Downloads panel. -->
+                    <Border x:Name="DownloadsPanel"
+                            Grid.Column="1"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="1,0,0,0"
+                            Background="{ThemeResource LayerFillColorDefaultBrush}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="22,26,22,22" Spacing="18">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="DOWNLOADS"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="120"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    <TextBlock Text="Releases"
+                                               FontSize="25"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </StackPanel>
+
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="17">
+                                    <StackPanel Spacing="12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="LATEST RELEASE"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       CharacterSpacing="100"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Grid.Column="1"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="7,3">
+                                                <TextBlock Text="LATEST"
+                                                           FontSize="9"
+                                                           FontWeight="Bold"
+                                                           CharacterSpacing="60"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <StackPanel Spacing="4">
+                                            <TextBlock x:Name="LatestReleaseName"
+                                                       Text="Checking GitHub..."
+                                                       FontSize="19"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <TextBlock x:Name="LatestReleaseTag"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            <TextBlock x:Name="LatestReleaseDate"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+
+                                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                        <TextBlock x:Name="LatestAssetText"
+                                                   Text="Waiting for release information..."
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                                        <Button x:Name="DownloadLatestButton"
+                                                HorizontalAlignment="Stretch"
+                                                IsEnabled="False"
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                Click="DownloadLatestButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="9" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="&#xE896;" FontFamily="Segoe Fluent Icons" />
+                                                <TextBlock Text="Download latest" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <ProgressRing x:Name="LatestLoadingRing"
+                                                      Width="20"
+                                                      Height="20"
+                                                      IsActive="True"
+                                                      HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="LatestStatusText"
+                                                   Text="Connecting to GitHub..."
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Button x:Name="SeeMoreButton"
+                                        HorizontalAlignment="Stretch"
+                                        Click="ReleasesNavButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="9" HorizontalAlignment="Center">
+                                        <TextBlock Text="See more releases" />
+                                        <FontIcon Glyph="&#xE974;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+
+                                <TextBlock Text="Release information is fetched from the official BlitzDX GitHub repository."
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- In-app release browser; the Downloads panel is hidden on this view. -->
+                    <Grid x:Name="ReleaseBrowser"
+                          Grid.Column="0"
+                          Grid.ColumnSpan="2"
+                          Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="34,28,34,20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="BLITZDX"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="120"
+                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="All releases"
+                                           FontSize="29"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Text="Browse the complete release history. Newest releases appear first."
+                                           FontSize="13"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="Back to Home"
+                                    Click="BackFromReleasesButton_Click" />
+                        </Grid>
+
+                        <StackPanel Grid.Row="1"
+                                    Orientation="Horizontal"
+                                    Spacing="8"
+                                    Margin="34,0,34,14">
+                            <ToggleButton x:Name="AllFilterButton"
+                                          Tag="All"
+                                          Content="All releases"
+                                          IsChecked="True"
+                                          Click="ReleaseFilterButton_Click" />
+                            <ToggleButton x:Name="StableFilterButton"
+                                          Tag="Stable"
+                                          Content="Stable Releases"
+                                          Click="ReleaseFilterButton_Click" />
+                            <ToggleButton x:Name="BetaFilterButton"
+                                          Tag="Beta"
+                                          Content="Beta"
+                                          Click="ReleaseFilterButton_Click" />
+                            <ToggleButton x:Name="AlphaFilterButton"
+                                          Tag="Alpha"
+                                          Content="Alpha"
+                                          Click="ReleaseFilterButton_Click" />
+                        </StackPanel>
+
+                        <Grid Grid.Row="2" Margin="34,0,34,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ReleaseStatusText"
+                                       Text="Loading releases..."
+                                       FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Content="Refresh"
+                                    Click="RefreshReleasesButton_Click" />
+                        </Grid>
+
+                        <Grid Grid.Row="3" Margin="34,0,34,24">
+                            <ListView x:Name="ReleaseListView"
+                                      Background="Transparent"
+                                      BorderThickness="0"
+                                      SelectionMode="None"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="local:GitHubRelease">
+                                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="11"
+                                                Padding="17"
+                                                Margin="0,0,0,10">
+                                            <Grid ColumnSpacing="18">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Spacing="6" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                                        <TextBlock Text="{x:Bind DisplayName}"
+                                                                   FontSize="17"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                   TextWrapping="Wrap" />
+                                                        <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                                CornerRadius="4"
+                                                                Padding="6,2"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{x:Bind BadgeLabel}"
+                                                                       FontSize="9"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{x:Bind TagName}"
+                                                               FontSize="12"
+                                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                    <TextBlock Text="{x:Bind PublishedLabel}"
+                                                               FontSize="11"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Text="{x:Bind AssetLabel}"
+                                                               FontSize="11"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1"
+                                                        Tag="{Binding}"
+                                                        Content="Download"
+                                                        VerticalAlignment="Center"
+                                                        IsEnabled="{x:Bind HasDownloadAsset}"
+                                                        Style="{StaticResource AccentButtonStyle}"
+                                                        Click="ReleaseDownloadButton_Click" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <StackPanel x:Name="ReleaseEmptyText"
+                                        Visibility="Collapsed"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Spacing="8">
+                                <FontIcon Glyph="&#xE8A5;"
+                                          FontFamily="Segoe Fluent Icons"
+                                          FontSize="28"
+                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                          HorizontalAlignment="Center" />
+                                <TextBlock Text="No releases match this filter."
+                                           FontSize="14"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
                 </Grid>
-            </Grid>
-        </Border>
+            </NavigationView.Content>
+        </NavigationView>
     </Grid>
 </Window>

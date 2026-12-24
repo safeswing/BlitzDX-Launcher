@@ -1,13 +1,12 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Windows.System;
-using Windows.UI;
 
 namespace App1;
 
@@ -25,17 +24,47 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         Title = "BlitzX Hub";
-        ReleaseListView.ItemsSource = _visibleReleases;
-        RootGrid.Loaded += RootGrid_Loaded;
 
-        // Mica is handled by Windows and gracefully falls back where it is unavailable.
-        SystemBackdrop = new MicaBackdrop();
+        // Use the built-in WinUI 3 TitleBar control and preserve native caption buttons.
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        ReleaseListView.ItemsSource = _visibleReleases;
+        RootNavigationView.SelectedItem = HomeNavItem;
+        RootGrid.Loaded += RootGrid_Loaded;
     }
 
     private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
         RootGrid.Loaded -= RootGrid_Loaded;
         await LoadLatestReleaseAsync();
+    }
+
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
+    {
+        RootNavigationView.IsPaneOpen = !RootNavigationView.IsPaneOpen;
+    }
+
+    private async void RootNavigationView_SelectionChanged(
+        NavigationView sender,
+        NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.SelectedItem is not NavigationViewItem selectedItem ||
+            selectedItem.Tag is not string destination)
+        {
+            return;
+        }
+
+        switch (destination)
+        {
+            case "Home":
+                ShowHome();
+                break;
+
+            case "Releases":
+                await ShowReleaseBrowserAsync();
+                break;
+        }
     }
 
     private async Task LoadLatestReleaseAsync(bool forceRefresh = false)
@@ -83,19 +112,21 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void HomeNavButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowHome();
-    }
-
+    // Used by the Home and Downloads panels. NavigationView handles the actual view change.
     private async void ReleasesNavButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!Equals(RootNavigationView.SelectedItem, ReleasesNavItem))
+        {
+            RootNavigationView.SelectedItem = ReleasesNavItem;
+            return;
+        }
+
         await ShowReleaseBrowserAsync();
     }
 
     private void BackFromReleasesButton_Click(object sender, RoutedEventArgs e)
     {
-        ShowHome();
+        RootNavigationView.SelectedItem = HomeNavItem;
     }
 
     private void ShowHome()
@@ -103,7 +134,6 @@ public sealed partial class MainWindow : Window
         ReleaseBrowser.Visibility = Visibility.Collapsed;
         HomeView.Visibility = Visibility.Visible;
         DownloadsPanel.Visibility = Visibility.Visible;
-        SetNavigationSelection(showReleases: false);
     }
 
     private async Task ShowReleaseBrowserAsync(bool forceRefresh = false)
@@ -111,7 +141,6 @@ public sealed partial class MainWindow : Window
         HomeView.Visibility = Visibility.Collapsed;
         DownloadsPanel.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Visible;
-        SetNavigationSelection(showReleases: true);
 
         if (_allReleases.Count == 0 || forceRefresh)
         {
@@ -157,12 +186,12 @@ public sealed partial class MainWindow : Window
         ReleaseStatusText.Text = $"{filtered.Count} release{(filtered.Count == 1 ? string.Empty : "s")}";
         ReleaseListView.Visibility = filtered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         ReleaseEmptyText.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdateFilterButtonStyles();
+        UpdateFilterButtonStates();
     }
 
     private void ReleaseFilterButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.Tag is not string filterTag)
+        if (sender is not ToggleButton button || button.Tag is not string filterTag)
         {
             return;
         }
@@ -176,6 +205,14 @@ public sealed partial class MainWindow : Window
         };
 
         ApplyCurrentFilter();
+    }
+
+    private void UpdateFilterButtonStates()
+    {
+        AllFilterButton.IsChecked = _currentFilter == ReleaseFilter.All;
+        StableFilterButton.IsChecked = _currentFilter == ReleaseFilter.Stable;
+        BetaFilterButton.IsChecked = _currentFilter == ReleaseFilter.Beta;
+        AlphaFilterButton.IsChecked = _currentFilter == ReleaseFilter.Alpha;
     }
 
     private async void RefreshReleasesButton_Click(object sender, RoutedEventArgs e)
@@ -194,7 +231,8 @@ public sealed partial class MainWindow : Window
 
     private async void ReleaseDownloadButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: GitHubRelease release } && release.PreferredAsset is GitHubReleaseAsset asset)
+        if (sender is Button { Tag: GitHubRelease release } &&
+            release.PreferredAsset is GitHubReleaseAsset asset)
         {
             await OpenDownloadAsync(asset.BrowserDownloadUrl, ReleaseStatusText);
         }
@@ -220,29 +258,5 @@ public sealed partial class MainWindow : Window
         {
             statusText.Text = $"Couldn't open the download: {ex.Message}";
         }
-    }
-
-    private void SetNavigationSelection(bool showReleases)
-    {
-        SetButtonSelection(HomeNavButton, !showReleases);
-        SetButtonSelection(ReleasesNavButton, showReleases);
-    }
-
-    private void UpdateFilterButtonStyles()
-    {
-        SetButtonSelection(AllFilterButton, _currentFilter == ReleaseFilter.All);
-        SetButtonSelection(StableFilterButton, _currentFilter == ReleaseFilter.Stable);
-        SetButtonSelection(BetaFilterButton, _currentFilter == ReleaseFilter.Beta);
-        SetButtonSelection(AlphaFilterButton, _currentFilter == ReleaseFilter.Alpha);
-    }
-
-    private static void SetButtonSelection(Button button, bool selected)
-    {
-        button.Background = new SolidColorBrush(selected
-            ? Color.FromArgb(255, 38, 57, 77)
-            : Color.FromArgb(0, 0, 0, 0));
-        button.Foreground = new SolidColorBrush(selected
-            ? Color.FromArgb(255, 243, 247, 252)
-            : Color.FromArgb(255, 181, 192, 206));
     }
 }
