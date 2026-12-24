@@ -109,11 +109,12 @@
                     <!-- HOME -->
                     <Grid x:Name="HomeView">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <Grid Margin="36,32,36,44">
-                                <StackPanel MaxWidth="1040"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            Spacing="22">
+                            <Grid Margin="42,24,42,48">
+                                <StackPanel MaxWidth="1380"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Top"
+                                            Spacing="26">
+                                    <!-- The workspace heading stays at the top of Home. -->
                                     <StackPanel Spacing="7">
                                         <TextBlock Text="BLITZDX"
                                                    FontSize="11"
@@ -125,311 +126,200 @@
                                                    FontWeight="SemiBold"
                                                    TextWrapping="Wrap"
                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock Text="Manage your BlitzDX installation and keep it up to date."
+                                        <TextBlock Text="Manage your BlitzDX installations and keep them up to date."
                                                    FontSize="14"
                                                    TextWrapping="Wrap"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
 
-                                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="14"
-                                            Padding="26">
-                                        <StackPanel Spacing="18">
-                                            <!-- Initial scan state. -->
-                                            <StackPanel x:Name="SearchingPanel"
-                                                        Visibility="Visible"
-                                                        Spacing="12">
-                                                <ProgressRing Width="30"
-                                                              Height="30"
-                                                              IsActive="True" />
-                                                <TextBlock Text="Looking for BlitzDX..."
-                                                           FontSize="20"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                <TextBlock Text="Checking saved locations and known installation folders."
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
+                                    <StackPanel x:Name="SearchingPanel"
+                                                Visibility="Visible"
+                                                Spacing="12">
+                                        <ProgressRing Width="30" Height="30" IsActive="True" />
+                                        <TextBlock Text="Looking for BlitzDX..."
+                                                   FontSize="18"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="Checking your saved installation and known folders."
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
 
-                                            <!-- No valid installation was found. -->
-                                            <StackPanel x:Name="NoInstallationPanel"
-                                                        Visibility="Collapsed"
-                                                        Spacing="12">
-                                                <TextBlock x:Name="NoInstallationTitle"
-                                                           Text="BlitzDX wasn't found."
+                                    <StackPanel x:Name="NoInstallationPanel"
+                                                Visibility="Collapsed"
+                                                Spacing="12">
+                                        <TextBlock x:Name="NoInstallationTitle"
+                                                   Text="BlitzDX wasn't found."
+                                                   FontSize="21"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock x:Name="NoInstallationDescription"
+                                                   Text="Choose the folder where BlitzDX is installed, or download a release."
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button Content="Choose BlitzDX folder"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Click="BrowseForFolderButton_Click" />
+                                            <Button Content="Scan again" Click="ScanAgainButton_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="DefaultInstallRootText"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </StackPanel>
+
+                                    <!-- All detected installs are displayed as wide cards. -->
+                                    <StackPanel x:Name="InstallationSummaryPanel"
+                                                Visibility="Collapsed"
+                                                Spacing="14">
+                                        <ItemsControl x:Name="InstallationCardsList">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Spacing="14" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="local:BlitzDXInstallation">
+                                                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="14"
+                                                            Padding="22"
+                                                            MinHeight="176">
+                                                        <Grid ColumnSpacing="24">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="86" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="224" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Width="76"
+                                                                    Height="76"
+                                                                    CornerRadius="12"
+                                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                                    VerticalAlignment="Center">
+                                                                <Image Source="ms-appx:///Blitz-BlueAccent-extra-large.png"
+                                                                       Width="64"
+                                                                       Height="64"
+                                                                       Stretch="Uniform"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1"
+                                                                        VerticalAlignment="Center"
+                                                                        Spacing="8">
+                                                                <StackPanel Orientation="Horizontal"
+                                                                            VerticalAlignment="Center"
+                                                                            Spacing="10">
+                                                                    <TextBlock Text="BlitzDX"
+                                                                               FontSize="27"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                                                    <TextBlock Text="{x:Bind VersionLabel}"
+                                                                               FontSize="14"
+                                                                               VerticalAlignment="Center"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                                </StackPanel>
+                                                                <TextBlock Text="{x:Bind FolderPath}"
+                                                                           FontSize="12"
+                                                                           TextWrapping="Wrap"
+                                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                                <TextBlock Text="{x:Bind ModifiedLabel}"
+                                                                           FontSize="11"
+                                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2"
+                                                                        VerticalAlignment="Center"
+                                                                        Spacing="8">
+                                                                <Button Content="Open in File Explorer"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        Tag="{Binding}"
+                                                                        Click="OpenInFileExplorerButton_Click" />
+                                                                <Button Content="Update"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        Tag="{Binding}"
+                                                                        Style="{StaticResource AccentButtonStyle}"
+                                                                        Click="UpdateButton_Click" />
+                                                                <Button Content="More"
+                                                                        HorizontalAlignment="Stretch">
+                                                                    <Button.Flyout>
+                                                                        <MenuFlyout>
+                                                                            <MenuFlyoutItem Text="Remove"
+                                                                                            Tag="{Binding}"
+                                                                                            Click="RemoveInstallationFromHome_Click" />
+                                                                        </MenuFlyout>
+                                                                    </Button.Flyout>
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Button Content="Browse for another BlitzDX folder"
+                                                HorizontalAlignment="Left"
+                                                Click="BrowseForFolderButton_Click" />
+                                    </StackPanel>
+
+                                    <!-- Kept as a dedicated view for the stable update lookup. -->
+                                    <StackPanel x:Name="UpdatePanel"
+                                                Visibility="Collapsed"
+                                                Spacing="12">
+                                        <TextBlock Text="UPDATE BLITZDX"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   CharacterSpacing="100"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="Latest stable release"
+                                                   FontSize="23"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <ProgressRing x:Name="UpdateLoadingRing"
+                                                      Width="26" Height="26" IsActive="False" />
+                                        <TextBlock x:Name="UpdateStatusText"
+                                                   Text="Checking GitHub..."
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <StackPanel x:Name="LatestStableDetailsPanel"
+                                                    Visibility="Collapsed"
+                                                    Spacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                                <TextBlock x:Name="LatestStableName"
+                                                           Text="BlitzDX"
                                                            FontSize="21"
                                                            FontWeight="SemiBold"
                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                <TextBlock x:Name="NoInstallationDescription"
-                                                           Text="Choose the folder where BlitzDX is installed."
-                                                           TextWrapping="Wrap"
+                                                <TextBlock x:Name="LatestStableTag"
+                                                           FontSize="13"
+                                                           VerticalAlignment="Center"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <StackPanel Orientation="Horizontal"
-                                                            Spacing="10"
-                                                            Margin="0,5,0,0">
-                                                    <Button Content="Choose BlitzDX folder"
-                                                            Style="{StaticResource AccentButtonStyle}"
-                                                            Click="BrowseForFolderButton_Click" />
-                                                    <Button Content="Scan again"
-                                                            Click="ScanAgainButton_Click" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="DefaultInstallRootText"
-                                                           FontSize="11"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                             </StackPanel>
-
-                                            <!-- More than one verified installation was found. -->
-                                            <StackPanel x:Name="MultipleInstallationsPanel"
-                                                        Visibility="Collapsed"
-                                                        Spacing="12">
-                                                <TextBlock Text="We couldn't reliably detect your BlitzDX installation. Choose yourself?"
-                                                           FontSize="19"
-                                                           FontWeight="SemiBold"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                <TextBlock x:Name="MultipleInstallationsDescription"
-                                                           Text="Several valid BlitzDX installations were found. Select the one you want to use."
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <Button x:Name="ChooseYourselfButton"
-                                                        Content="Choose yourself"
-                                                        HorizontalAlignment="Left"
-                                                        Style="{StaticResource AccentButtonStyle}"
-                                                        Click="ChooseYourselfButton_Click" />
-                                                <ListView x:Name="InstallationListView"
-                                                          Visibility="Collapsed"
-                                                          MaxHeight="280"
-                                                          SelectionMode="Single"
-                                                          SelectionChanged="InstallationListView_SelectionChanged">
-                                                    <ListView.ItemTemplate>
-                                                        <DataTemplate x:DataType="local:BlitzDXInstallation">
-                                                            <Grid Margin="8" ColumnSpacing="14">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Spacing="3">
-                                                                    <TextBlock Text="BlitzDX"
-                                                                               FontWeight="SemiBold"
-                                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                                    <TextBlock Text="{x:Bind FolderPath}"
-                                                                               FontSize="11"
-                                                                               TextWrapping="Wrap"
-                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="1"
-                                                                            VerticalAlignment="Center"
-                                                                            Spacing="3">
-                                                                    <TextBlock Text="{x:Bind VersionLabel}"
-                                                                               FontSize="12"
-                                                                               HorizontalAlignment="Right"
-                                                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                                                    <TextBlock Text="{x:Bind ModifiedLabel}"
-                                                                               FontSize="10"
-                                                                               HorizontalAlignment="Right"
-                                                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ListView.ItemTemplate>
-                                                </ListView>
-                                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <Button x:Name="UseSelectedInstallationButton"
-                                                            Content="Use selected folder"
-                                                            IsEnabled="False"
-                                                            Style="{StaticResource AccentButtonStyle}"
-                                                            Click="UseSelectedInstallationButton_Click" />
-                                                    <Button Content="Browse for another folder"
-                                                            Click="BrowseForFolderButton_Click" />
-                                                </StackPanel>
-                                            </StackPanel>
-
-                                            <!-- Selected installation card. -->
-                                            <StackPanel x:Name="InstallationSummaryPanel"
-                                                        Visibility="Collapsed"
-                                                        Spacing="13">
-                                                <Grid ColumnSpacing="14">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Width="48"
-                                                            Height="48"
-                                                            CornerRadius="12"
-                                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                            VerticalAlignment="Center">
-                                                        <FontIcon Glyph="&#xE943;"
-                                                                  FontSize="24"
-                                                                  HorizontalAlignment="Center"
-                                                                  VerticalAlignment="Center"
-                                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1"
-                                                                VerticalAlignment="Center"
-                                                                Spacing="2">
-                                                        <TextBlock Text="INSTALLED VERSION"
-                                                                   FontSize="10"
-                                                                   FontWeight="SemiBold"
-                                                                   CharacterSpacing="100"
-                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                        <StackPanel Orientation="Horizontal" Spacing="9">
-                                                            <TextBlock Text="BlitzDX"
-                                                                       FontSize="25"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                            <TextBlock x:Name="InstallationVersionText"
-                                                                       Text="Unknown Version"
-                                                                       FontSize="13"
-                                                                       VerticalAlignment="Center"
-                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                    <Border Grid.Column="2"
-                                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                            CornerRadius="6"
-                                                            Padding="9,5"
-                                                            VerticalAlignment="Center">
-                                                        <TextBlock Text="DETECTED"
-                                                                   FontSize="9"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    </Border>
-                                                </Grid>
-                                                <TextBlock x:Name="InstallationPathText"
-                                                           FontSize="12"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <Border Height="1"
-                                                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                                <StackPanel Orientation="Horizontal"
-                                                            Spacing="10"
-                                                            HorizontalAlignment="Left">
-                                                    <Button x:Name="OpenInFileExplorerButton"
-                                                            Content="Open in File Explorer"
-                                                            Click="OpenInFileExplorerButton_Click" />
-                                                    <Button x:Name="UpdateButton"
-                                                            Content="Update"
-                                                            Style="{StaticResource AccentButtonStyle}"
-                                                            Click="UpdateButton_Click" />
-                                                    <Button x:Name="UninstallButton"
-                                                            Content="Uninstall"
-                                                            Click="UninstallButton_Click" />
-                                                </StackPanel>
-                                            </StackPanel>
-
-                                            <!-- Stable update lookup. -->
-                                            <StackPanel x:Name="UpdatePanel"
-                                                        Visibility="Collapsed"
-                                                        Spacing="12">
-                                                <TextBlock Text="UPDATE BLITZDX"
+                                            <Border HorizontalAlignment="Left"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="8,3">
+                                                <TextBlock x:Name="LatestStableChannelText"
+                                                           Text="STABLE"
                                                            FontSize="10"
                                                            FontWeight="SemiBold"
-                                                           CharacterSpacing="100"
                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                                <TextBlock Text="Latest stable release"
-                                                           FontSize="23"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                <ProgressRing x:Name="UpdateLoadingRing"
-                                                              Width="26"
-                                                              Height="26"
-                                                              IsActive="False" />
-                                                <TextBlock x:Name="UpdateStatusText"
-                                                           Text="Checking GitHub..."
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <StackPanel x:Name="LatestStableDetailsPanel"
-                                                            Visibility="Collapsed"
-                                                            Spacing="8">
-                                                    <StackPanel Orientation="Horizontal" Spacing="9">
-                                                        <TextBlock x:Name="LatestStableName"
-                                                                   Text="BlitzDX"
-                                                                   FontSize="21"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                        <TextBlock x:Name="LatestStableTag"
-                                                                   FontSize="13"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    </StackPanel>
-                                                    <Border HorizontalAlignment="Left"
-                                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                            CornerRadius="5"
-                                                            Padding="8,3">
-                                                        <TextBlock x:Name="LatestStableChannelText"
-                                                                   Text="STABLE"
-                                                                   FontSize="10"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                                    </Border>
-                                                    <TextBlock x:Name="LatestStableDate"
-                                                               FontSize="12"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock x:Name="LatestStableAsset"
-                                                               FontSize="12"
-                                                               TextWrapping="Wrap"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <Button x:Name="RedirectToReleasesButton"
-                                                            Content="Redirect to Releases"
-                                                            HorizontalAlignment="Left"
-                                                            Style="{StaticResource AccentButtonStyle}"
-                                                            Click="RedirectToReleasesButton_Click" />
-                                                </StackPanel>
-                                                <Button Content="Back"
-                                                        HorizontalAlignment="Left"
-                                                        Click="BackToInstallationButton_Click" />
-                                            </StackPanel>
-
-                                            <!-- Uninstall progress and completion. -->
-                                            <StackPanel x:Name="UninstallPanel"
-                                                        Visibility="Collapsed"
-                                                        Spacing="12">
-                                                <TextBlock Text="UNINSTALL BLITZDX"
-                                                           FontSize="10"
-                                                           FontWeight="SemiBold"
-                                                           CharacterSpacing="100"
-                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                                <TextBlock x:Name="UninstallStageText"
-                                                           Text="Preparing..."
-                                                           FontSize="20"
-                                                           FontWeight="SemiBold"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                <ProgressBar x:Name="UninstallProgressBar"
-                                                             Minimum="0"
-                                                             Maximum="100"
-                                                             Value="0" />
-                                                <StackPanel Spacing="7">
-                                                    <TextBlock x:Name="UninstallStepCheckText"
-                                                               Text="○ Check installation folder"
-                                                               FontSize="13"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock x:Name="UninstallStepRemoveText"
-                                                               Text="○ Remove BlitzDX files"
-                                                               FontSize="13"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock x:Name="UninstallStepFinishText"
-                                                               Text="○ Finish"
-                                                               FontSize="13"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="UninstallPathText"
-                                                           FontSize="12"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <Button x:Name="UninstallDoneButton"
-                                                        Content="Done"
-                                                        HorizontalAlignment="Left"
-                                                        Visibility="Collapsed"
-                                                        Style="{StaticResource AccentButtonStyle}"
-                                                        Click="UninstallDoneButton_Click" />
-                                            </StackPanel>
+                                            </Border>
+                                            <TextBlock x:Name="LatestStableDate"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="LatestStableAsset"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Button Content="Redirect to Releases"
+                                                    HorizontalAlignment="Left"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Click="RedirectToReleasesButton_Click" />
                                         </StackPanel>
-                                    </Border>
+                                        <Button Content="Back"
+                                                HorizontalAlignment="Left"
+                                                Click="BackToInstallationButton_Click" />
+                                    </StackPanel>
+
                                 </StackPanel>
                             </Grid>
                         </ScrollViewer>
@@ -576,6 +466,11 @@
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </Grid>
+                    </Grid>
+
+                    <!-- SETTINGS: its own in-app category navigation and content surface. -->
+                    <Grid x:Name="SettingsView" Visibility="Collapsed">
+                        <local:SettingsPage x:Name="SettingsPageControl" />
                     </Grid>
                 </Grid>
             </NavigationView.Content>

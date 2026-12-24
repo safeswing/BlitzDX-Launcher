@@ -63,8 +63,18 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
 
         ReleaseListView.ItemsSource = _visibleReleases;
-        InstallationListView.ItemsSource = _detectedInstallations;
+        InstallationCardsList.ItemsSource = _detectedInstallations;
         RootNavigationView.SelectedItem = HomeNavItem;
+
+        SettingsPageControl.Initialize(
+            _config.AppearanceTheme,
+            _config.AccentColor,
+            _config.CustomFontUri,
+            AppWindow.Id,
+            SaveAppearanceSettings);
+        SettingsPageControl.BackRequested += SettingsPageControl_BackRequested;
+        SettingsPageControl.ContentViewChanged += (_, _) => ApplySavedAppearance();
+        ApplySavedAppearance();
 
         RestoreCachedGitHubProfile();
         UpdateAccountFooter();
@@ -159,13 +169,31 @@ public sealed partial class MainWindow : Window
 
     private void ShowHome()
     {
+        SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
         HomeView.Visibility = Visibility.Visible;
+        RootNavigationView.SelectedItem = HomeNavItem;
+    }
+
+    private void ShowSettings()
+    {
+        _accountFlyout?.Hide();
+        HomeView.Visibility = Visibility.Collapsed;
+        ReleaseBrowser.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = Visibility.Visible;
+        RootNavigationView.SelectedItem = null;
+        ApplySavedAppearance();
+    }
+
+    private void SettingsPageControl_BackRequested(object? sender, EventArgs e)
+    {
+        ShowHome();
     }
 
     private async Task ShowReleaseBrowserAsync(bool forceRefresh = false)
     {
         HomeView.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Visible;
 
         if (_allReleases.Count == 0 || forceRefresh)
@@ -187,48 +215,53 @@ public sealed partial class MainWindow : Window
         ShowOnlyHomePanel(SearchingPanel);
         _selectedInstallation = null;
         _detectedInstallations.Clear();
-
         DefaultInstallRootText.Text = $"New BlitzDX installations will use: {DefaultInstallRoot}";
-        string? savedPath = _config.SelectedInstallPath;
-        if (!string.IsNullOrWhiteSpace(savedPath) &&
-            Directory.Exists(savedPath) && IsValidInstallation(savedPath))
-        {
-            SelectInstallation(BlitzDXInstallation.FromDirectory(new DirectoryInfo(savedPath)));
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(savedPath))
-        {
-            _config.SelectedInstallPath = null;
-            SaveLauncherConfig();
-        }
 
         IReadOnlyList<BlitzDXInstallation> found = await Task.Run(FindBlitzDXInstallations);
-        foreach (BlitzDXInstallation installation in found)
+        var ignored = new HashSet<string>(
+            _config.IgnoredInstallPaths ?? new List<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        var candidates = found
+            .Where(item => !ignored.Contains(Path.GetFullPath(item.FolderPath)))
+            .ToList();
+
+        // Keep a manually selected installation visible even if it was outside the scan roots.
+        if (!string.IsNullOrWhiteSpace(_config.SelectedInstallPath) &&
+            Directory.Exists(_config.SelectedInstallPath) &&
+            IsValidInstallation(_config.SelectedInstallPath) &&
+            !ignored.Contains(Path.GetFullPath(_config.SelectedInstallPath)) &&
+            !candidates.Any(item => string.Equals(item.FolderPath, _config.SelectedInstallPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidates.Insert(0, BlitzDXInstallation.FromDirectory(new DirectoryInfo(_config.SelectedInstallPath)));
+        }
+
+        _detectedInstallations.Clear();
+        foreach (BlitzDXInstallation installation in candidates)
         {
             _detectedInstallations.Add(installation);
         }
 
-        if (found.Count == 0)
+        if (_detectedInstallations.Count == 0)
         {
+            _config.SelectedInstallPath = null;
+            _selectedInstallation = null;
+            SaveLauncherConfig();
             NoInstallationTitle.Text = "BlitzDX wasn't found.";
-            NoInstallationDescription.Text = "Choose the folder where BlitzDX is installed.";
+            NoInstallationDescription.Text = "Choose the folder where BlitzDX is installed, or download a release.";
             ShowOnlyHomePanel(NoInstallationPanel);
             return;
         }
 
-        if (found.Count == 1)
+        _selectedInstallation = _detectedInstallations.FirstOrDefault(item =>
+            string.Equals(item.FolderPath, _config.SelectedInstallPath, StringComparison.OrdinalIgnoreCase));
+        if (_selectedInstallation is null && _detectedInstallations.Count == 1)
         {
-            SelectInstallation(found[0]);
-            return;
+            _selectedInstallation = _detectedInstallations[0];
+            _config.SelectedInstallPath = _selectedInstallation.FolderPath;
+            SaveLauncherConfig();
         }
 
-        MultipleInstallationsDescription.Text =
-            $"Found {found.Count} verified BlitzDX installations. Select the one you want to use.";
-        InstallationListView.Visibility = Visibility.Collapsed;
-        ChooseYourselfButton.Visibility = Visibility.Visible;
-        UseSelectedInstallationButton.IsEnabled = false;
-        ShowOnlyHomePanel(MultipleInstallationsPanel);
+        ShowOnlyHomePanel(InstallationSummaryPanel);
     }
 
     // Deliberately searches only known locations to a shallow, bounded depth.
@@ -438,49 +471,60 @@ public sealed partial class MainWindow : Window
     {
         SearchingPanel.Visibility = Visibility.Collapsed;
         NoInstallationPanel.Visibility = Visibility.Collapsed;
-        MultipleInstallationsPanel.Visibility = Visibility.Collapsed;
         InstallationSummaryPanel.Visibility = Visibility.Collapsed;
         UpdatePanel.Visibility = Visibility.Collapsed;
-        UninstallPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
     }
 
     private void SelectInstallation(BlitzDXInstallation installation)
     {
-        if (!IsValidInstallation(installation.FolderPath))
+        if (!_detectedInstallations.Any(item =>
+                string.Equals(item.FolderPath, installation.FolderPath, StringComparison.OrdinalIgnoreCase)))
         {
-            NoInstallationTitle.Text = "That folder doesn't contain a verified BlitzDX installation.";
-            NoInstallationDescription.Text = "Choose the folder containing the BlitzDX editor or compiler files.";
-            ShowOnlyHomePanel(NoInstallationPanel);
-            return;
+            _detectedInstallations.Add(installation);
         }
 
         _selectedInstallation = installation;
-        InstallationVersionText.Text = installation.VersionLabel;
-        InstallationPathText.Text = installation.FolderPath;
+        _config.IgnoredInstallPaths ??= new List<string>();
+        _config.IgnoredInstallPaths.RemoveAll(path =>
+            string.Equals(path, installation.FolderPath, StringComparison.OrdinalIgnoreCase));
         _config.SelectedInstallPath = installation.FolderPath;
         SaveLauncherConfig();
         ShowOnlyHomePanel(InstallationSummaryPanel);
     }
 
-    private void ChooseYourselfButton_Click(object sender, RoutedEventArgs e)
+    private void RemoveInstallationFromHome_Click(object sender, RoutedEventArgs e)
     {
-        InstallationListView.Visibility = Visibility.Visible;
-        ChooseYourselfButton.Visibility = Visibility.Collapsed;
-        InstallationListView.SelectedItem = null;
-        UseSelectedInstallationButton.IsEnabled = false;
-    }
-
-    private void InstallationListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        UseSelectedInstallationButton.IsEnabled = InstallationListView.SelectedItem is BlitzDXInstallation;
-    }
-
-    private void UseSelectedInstallationButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (InstallationListView.SelectedItem is BlitzDXInstallation installation)
+        if (sender is not MenuFlyoutItem { Tag: BlitzDXInstallation installation })
         {
-            SelectInstallation(installation);
+            return;
+        }
+
+        string path = Path.GetFullPath(installation.FolderPath);
+        _config.IgnoredInstallPaths ??= new List<string>();
+        if (!_config.IgnoredInstallPaths.Contains(path, StringComparer.OrdinalIgnoreCase))
+        {
+            _config.IgnoredInstallPaths.Add(path);
+        }
+
+        _detectedInstallations.Remove(installation);
+        if (_selectedInstallation is not null &&
+            string.Equals(_selectedInstallation.FolderPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            _selectedInstallation = _detectedInstallations.FirstOrDefault();
+            _config.SelectedInstallPath = _selectedInstallation?.FolderPath;
+        }
+
+        SaveLauncherConfig();
+        if (_detectedInstallations.Count == 0)
+        {
+            NoInstallationTitle.Text = "No BlitzDX installations are shown.";
+            NoInstallationDescription.Text = "The removed folder is still on disk. You can add it again by browsing to it.";
+            ShowOnlyHomePanel(NoInstallationPanel);
+        }
+        else
+        {
+            ShowOnlyHomePanel(InstallationSummaryPanel);
         }
     }
 
@@ -527,6 +571,11 @@ public sealed partial class MainWindow : Window
 
     private void OpenInFileExplorerButton_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is Button { Tag: BlitzDXInstallation installation })
+        {
+            SelectInstallation(installation);
+        }
+
         if (_selectedInstallation is null || !Directory.Exists(_selectedInstallation.FolderPath))
         {
             return;
@@ -548,6 +597,11 @@ public sealed partial class MainWindow : Window
 
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is Button { Tag: BlitzDXInstallation installation })
+        {
+            SelectInstallation(installation);
+        }
+
         if (_selectedInstallation is null)
         {
             return;
@@ -589,12 +643,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void RedirectToReleasesButton_Click(object sender, RoutedEventArgs e)
+    private void RedirectToReleasesButton_Click(object sender, RoutedEventArgs e)
     {
         _currentFilter = ReleaseFilter.Stable;
         UpdateFilterButtonStates();
         RootNavigationView.SelectedItem = ReleasesNavItem;
-        await ShowReleaseBrowserAsync();
     }
 
     private void BackToInstallationButton_Click(object sender, RoutedEventArgs e)
@@ -607,142 +660,6 @@ public sealed partial class MainWindow : Window
         {
             ShowOnlyHomePanel(NoInstallationPanel);
         }
-    }
-
-    private async void UninstallButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedInstallation is null)
-        {
-            return;
-        }
-
-        string folderPath = _selectedInstallation.FolderPath;
-        var dialog = new ContentDialog
-        {
-            Title = "Uninstall BlitzDX?",
-            Content = $"This will permanently delete the selected BlitzDX folder and everything inside it:\n\n{folderPath}",
-            PrimaryButtonText = "Uninstall",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = RootGrid.XamlRoot
-        };
-
-        ContentDialogResult result = await dialog.ShowAsync();
-        if (result != ContentDialogResult.Primary)
-        {
-            return;
-        }
-
-        ShowOnlyHomePanel(UninstallPanel);
-        UninstallPathText.Text = folderPath;
-        UninstallDoneButton.Visibility = Visibility.Collapsed;
-        UninstallProgressBar.IsIndeterminate = false;
-        UninstallProgressBar.Value = 5;
-        UninstallStepCheckText.Text = "● Check installation folder";
-        UninstallStepRemoveText.Text = "○ Remove BlitzDX files";
-        UninstallStepFinishText.Text = "○ Finish";
-        UninstallStageText.Text = "Checking installation folder...";
-
-        try
-        {
-            if (!IsSafeUninstallTarget(folderPath))
-            {
-                throw new InvalidOperationException("This folder doesn't pass the BlitzDX uninstall safety check.");
-            }
-
-            UninstallStepCheckText.Text = "✓ Installation folder checked";
-            UninstallStepRemoveText.Text = "● Removing BlitzDX files";
-            UninstallProgressBar.Value = 25;
-            UninstallProgressBar.IsIndeterminate = true;
-            UninstallStageText.Text = "Removing BlitzDX files...";
-            await Task.Run(() => Directory.Delete(folderPath, recursive: true));
-
-            UninstallProgressBar.IsIndeterminate = false;
-            UninstallProgressBar.Value = 90;
-            UninstallStepRemoveText.Text = "✓ BlitzDX files removed";
-            UninstallStepFinishText.Text = "● Finishing";
-            UninstallStageText.Text = "Finishing...";
-            await Task.Yield();
-
-            UninstallProgressBar.Value = 100;
-            UninstallStepFinishText.Text = "✓ Finished";
-            UninstallStageText.Text = "Done. BlitzDX has been uninstalled.";
-            UninstallPathText.Text = "The selected folder was removed.";
-            UninstallDoneButton.Visibility = Visibility.Visible;
-            _selectedInstallation = null;
-            _config.SelectedInstallPath = null;
-            SaveLauncherConfig();
-        }
-        catch (Exception ex)
-        {
-            UninstallProgressBar.IsIndeterminate = false;
-            UninstallStageText.Text = "Uninstall couldn't be completed.";
-            UninstallPathText.Text = ex.Message;
-            UninstallDoneButton.Visibility = Visibility.Visible;
-        }
-    }
-
-    private static bool IsSafeUninstallTarget(string path)
-    {
-        if (!IsValidInstallation(path))
-        {
-            return false;
-        }
-
-        string fullPath = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string root = Path.GetPathRoot(fullPath)?
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? string.Empty;
-
-        if (string.IsNullOrEmpty(Path.GetFileName(fullPath)) ||
-            string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(fullPath, Path.GetFullPath(DefaultInstallRoot).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        string appDirectory = Path.GetFullPath(AppContext.BaseDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string appDataDirectory = Path.GetFullPath(AppDataDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string defaultInstallRoot = Path.GetFullPath(DefaultInstallRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string targetPrefix = fullPath + Path.DirectorySeparatorChar;
-
-        bool containsLauncher = appDirectory.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase) ||
-                                appDataDirectory.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase) ||
-                                defaultInstallRoot.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase);
-        bool isLauncherFolder = string.Equals(fullPath, appDirectory, StringComparison.OrdinalIgnoreCase) ||
-                                string.Equals(fullPath, appDataDirectory, StringComparison.OrdinalIgnoreCase);
-        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string[] protectedRoots =
-        {
-            userProfile,
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            Path.Combine(userProfile, "Downloads"),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
-        };
-        bool isProtectedRoot = protectedRoots
-            .Where(rootPath => !string.IsNullOrWhiteSpace(rootPath))
-            .Select(Path.GetFullPath)
-            .Any(rootPath =>
-                string.Equals(fullPath, rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
-                rootPath.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase));
-
-        if (containsLauncher || isLauncherFolder || isProtectedRoot)
-        {
-            return false;
-        }
-
-        var info = new DirectoryInfo(fullPath);
-        return (info.Attributes & FileAttributes.ReparsePoint) == 0;
-    }
-
-    private async void UninstallDoneButton_Click(object sender, RoutedEventArgs e)
-    {
-        await ScanForInstallationsAsync();
     }
 
     #endregion
@@ -852,6 +769,180 @@ public sealed partial class MainWindow : Window
 
     #endregion
 
+    #region Appearance settings
+
+    private void SaveAppearanceSettings(string theme, string accent, string? fontUri)
+    {
+        _config.AppearanceTheme = theme;
+        _config.AccentColor = accent;
+        _config.CustomFontUri = fontUri;
+        SaveLauncherConfig();
+        ApplySavedAppearance();
+    }
+
+    private void ApplySavedAppearance()
+    {
+        RootGrid.RequestedTheme = _config.AppearanceTheme switch
+        {
+            "Dark" => ElementTheme.Dark,
+            "White" => ElementTheme.Light,
+            _ => ElementTheme.Default
+        };
+
+        ApplyAccentColor(_config.AccentColor);
+
+        if (!string.IsNullOrWhiteSpace(_config.CustomFontUri))
+        {
+            try
+            {
+                var fontFamily = new FontFamily(_config.CustomFontUri);
+                Application.Current.Resources["ContentControlThemeFontFamily"] = fontFamily;
+                Application.Current.Resources["TextControlThemeFontFamily"] = fontFamily;
+                ApplyFontToVisualTree(RootGrid, fontFamily);
+            }
+            catch (Exception)
+            {
+                // Ignore a missing or invalid custom font and keep the system default.
+            }
+        }
+        else
+        {
+            // Remove the app-level overrides first, then clear fonts applied directly to
+            // existing controls so WinUI's default font resources can take over again.
+            Application.Current.Resources.Remove("ContentControlThemeFontFamily");
+            Application.Current.Resources.Remove("TextControlThemeFontFamily");
+            ClearFontFromVisualTree(RootGrid);
+        }
+    }
+
+    private void ApplyAccentColor(string? accentName)
+    {
+        Color accent = (accentName ?? "Blue") switch
+        {
+            "Green" => Color.FromArgb(255, 22, 163, 74),
+            "Yellow" => Color.FromArgb(255, 202, 138, 4),
+            "Cyan" => Color.FromArgb(255, 8, 145, 178),
+            "Purple" => Color.FromArgb(255, 147, 51, 234),
+            _ => Color.FromArgb(255, 0, 120, 212)
+        };
+
+        Color white = Color.FromArgb(255, 255, 255, 255);
+        Color black = Color.FromArgb(255, 0, 0, 0);
+        Color light1 = BlendColor(accent, white, 0.22);
+        Color light2 = BlendColor(accent, white, 0.42);
+        Color light3 = BlendColor(accent, white, 0.62);
+        Color dark1 = BlendColor(accent, black, 0.22);
+        Color dark2 = BlendColor(accent, black, 0.42);
+        Color dark3 = BlendColor(accent, black, 0.62);
+        Color disabled = BlendColor(accent, RootGrid.ActualTheme == ElementTheme.Dark
+            ? Color.FromArgb(255, 75, 75, 75)
+            : Color.FromArgb(255, 190, 190, 190), 0.55);
+
+        // Accent text uses a stronger shade for readability. Accent-filled controls
+        // get a contrasting foreground, rather than inheriting ordinary body text.
+        bool lightTheme = RootGrid.ActualTheme == ElementTheme.Light ||
+                          RootGrid.RequestedTheme == ElementTheme.Light;
+        Color accentText = lightTheme ? dark1 : light1;
+        Color textOnAccent = GetRelativeLuminance(accent) > 0.48 ? black : white;
+
+        var accentBrush = new SolidColorBrush(accent);
+        var light1Brush = new SolidColorBrush(light1);
+        var dark1Brush = new SolidColorBrush(dark1);
+        var disabledBrush = new SolidColorBrush(disabled);
+        var accentTextBrush = new SolidColorBrush(accentText);
+        var textOnAccentBrush = new SolidColorBrush(textOnAccent);
+
+        void SetResource(string key, object value)
+        {
+            // Application scope makes the palette available to flyouts and every page;
+            // window scope ensures local ThemeResource lookups refresh immediately.
+            Application.Current.Resources[key] = value;
+            RootGrid.Resources[key] = value;
+        }
+
+        SetResource("SystemAccentColor", accent);
+        SetResource("SystemAccentColorLight1", light1);
+        SetResource("SystemAccentColorLight2", light2);
+        SetResource("SystemAccentColorLight3", light3);
+        SetResource("SystemAccentColorDark1", dark1);
+        SetResource("SystemAccentColorDark2", dark2);
+        SetResource("SystemAccentColorDark3", dark3);
+
+        SetResource("AccentFillColorDefaultBrush", accentBrush);
+        SetResource("AccentFillColorSecondaryBrush", light1Brush);
+        SetResource("AccentFillColorTertiaryBrush", dark1Brush);
+        SetResource("AccentFillColorDisabledBrush", disabledBrush);
+        SetResource("AccentFillColorSelectedTextBackgroundBrush", accentBrush);
+        SetResource("AccentTextFillColorPrimaryBrush", accentTextBrush);
+        SetResource("AccentTextFillColorSecondaryBrush", accentTextBrush);
+        SetResource("AccentTextFillColorTertiaryBrush", dark1Brush);
+        SetResource("AccentTextFillColorDisabledBrush", disabledBrush);
+        SetResource("TextOnAccentFillColorPrimaryBrush", textOnAccentBrush);
+        SetResource("TextOnAccentFillColorSecondaryBrush", textOnAccentBrush);
+        SetResource("AccentControlElevationBorderBrush", accentBrush);
+        SetResource("SystemControlHighlightAccentBrush", accentBrush);
+    }
+
+    private static double GetRelativeLuminance(Color color)
+    {
+        static double Linearize(byte channel)
+        {
+            double value = channel / 255.0;
+            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+        }
+
+        return (0.2126 * Linearize(color.R)) +
+               (0.7152 * Linearize(color.G)) +
+               (0.0722 * Linearize(color.B));
+    }
+
+    private static Color BlendColor(Color source, Color target, double amount)
+    {
+        byte Blend(byte a, byte b) => (byte)Math.Clamp(a + ((b - a) * amount), 0, 255);
+        return Color.FromArgb(255,
+            Blend(source.R, target.R),
+            Blend(source.G, target.G),
+            Blend(source.B, target.B));
+    }
+
+    private static void ApplyFontToVisualTree(DependencyObject root, FontFamily fontFamily)
+    {
+        if (root is TextBlock textBlock)
+        {
+            textBlock.FontFamily = fontFamily;
+        }
+        if (root is Control control)
+        {
+            control.FontFamily = fontFamily;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < children; i++)
+        {
+            ApplyFontToVisualTree(VisualTreeHelper.GetChild(root, i), fontFamily);
+        }
+    }
+
+    private static void ClearFontFromVisualTree(DependencyObject root)
+    {
+        if (root is TextBlock textBlock)
+        {
+            textBlock.ClearValue(TextBlock.FontFamilyProperty);
+        }
+        if (root is Control control)
+        {
+            control.ClearValue(Control.FontFamilyProperty);
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < children; i++)
+        {
+            ClearFontFromVisualTree(VisualTreeHelper.GetChild(root, i));
+        }
+    }
+
+    #endregion
+
     #region GitHub account menu and authentication
 
     private void AccountButton_Click(object sender, RoutedEventArgs e)
@@ -863,6 +954,20 @@ public sealed partial class MainWindow : Window
                 ? BuildSignedOutAccountMenu()
                 : BuildSignedInAccountMenu()
         };
+        if (!string.IsNullOrWhiteSpace(_config.CustomFontUri))
+        {
+            try
+            {
+                if (_accountFlyout.Content is DependencyObject flyoutContent)
+                {
+                    ApplyFontToVisualTree(flyoutContent, new FontFamily(_config.CustomFontUri));
+                }
+            }
+            catch (Exception)
+            {
+                // Keep the default font if the saved font is unavailable.
+            }
+        }
         _accountFlyout.ShowAt(AccountButton);
     }
 
@@ -981,7 +1086,14 @@ public sealed partial class MainWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(45, 128, 128, 128))
         });
 
-        // The signed-in account menu intentionally contains only Log out.
+        var settingsButton = new Button
+        {
+            Content = "Settings",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        settingsButton.Click += (_, _) => ShowSettings();
+        panel.Children.Add(settingsButton);
+
         var logOutButton = new Button
         {
             Content = "Log out",
@@ -1599,6 +1711,10 @@ public sealed partial class MainWindow : Window
         public string? AccountName { get; set; }
         public string? AccountAvatarUrl { get; set; }
         public string? AuthProvider { get; set; }
+        public string AppearanceTheme { get; set; } = "Match System";
+        public string AccentColor { get; set; } = "Blue";
+        public string? CustomFontUri { get; set; }
+        public List<string> IgnoredInstallPaths { get; set; } = new();
     }
 
     private sealed class GitHubProfile
