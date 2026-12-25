@@ -69,6 +69,22 @@
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     </StackPanel>
 
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Delete Launcher Data"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Remove saved settings, cached sign-in, and custom fonts. Installed BlitzDX versions are kept."
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Button Content="Delete Launcher Data"
+                                HorizontalAlignment="Left"
+                                Click="DeleteLauncherDataButton_Click" />
+                    </StackPanel>
+
                     <TextBlock x:Name="GeneralStatusText"
                                FontSize="11"
                                TextWrapping="Wrap"

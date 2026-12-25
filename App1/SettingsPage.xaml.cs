@@ -9,11 +9,16 @@ public sealed partial class SettingsPage : UserControl
 {
     private string _theme = "Match System";
     private string? _fontUri;
+    private string _material = "Mica";
+    private double _transparency = 100;
+    private string _solidColor = "#202124";
+    private string[] _gradientColors = { "#141820", "#1C2838", "#17394A", "#1A202B" };
     private string _installRootPath = string.Empty;
     private WindowId _windowId;
-    private Action<string, string?>? _saveAppearance;
+    private Action<string, string?, string, double, string, string[]>? _saveAppearance;
     private Func<string, bool>? _saveInstallRoot;
     private Action<string>? _saveUpdateChannel;
+    private Action? _deleteLauncherData;
     private string _updateChannel = "Stable";
     private bool _initialized;
 
@@ -29,6 +34,27 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
+    public void ResetAfterLauncherDataDeleted()
+    {
+        _theme = "Match System";
+        _fontUri = null;
+        _material = "Mica";
+        _transparency = 100;
+        _solidColor = "#202124";
+        _gradientColors = DefaultGradientColors();
+        _installRootPath = string.Empty;
+        _updateChannel = "Stable";
+
+        if (SettingsContentHost.Content is GeneralSettingsPage generalPage)
+        {
+            generalPage.ResetAfterLauncherDataDeleted();
+        }
+        else
+        {
+            ShowGeneral();
+        }
+    }
+
     public SettingsPage()
     {
         InitializeComponent();
@@ -37,21 +63,31 @@ public sealed partial class SettingsPage : UserControl
     public void Initialize(
         string? theme,
         string? fontUri,
+        string? material,
+        double transparency,
+        string? solidColor,
+        string[]? gradientColors,
         WindowId windowId,
-        Action<string, string?> saveAppearance,
+        Action<string, string?, string, double, string, string[]> saveAppearance,
         string? installRootPath,
         Func<string, bool> saveInstallRoot,
         string? updateChannel,
-        Action<string> saveUpdateChannel)
+        Action<string> saveUpdateChannel,
+        Action deleteLauncherData)
     {
         _theme = string.IsNullOrWhiteSpace(theme) ? "Match System" : theme;
         _fontUri = fontUri;
+        _material = material is "Mica" or "Mica Alt" or "Solid color" or "Gradient" ? material : "Mica";
+        _transparency = Math.Clamp(transparency, 0, 100);
+        _solidColor = string.IsNullOrWhiteSpace(solidColor) ? "#202124" : solidColor;
+        _gradientColors = NormalizeGradientColors(gradientColors);
         _windowId = windowId;
         _saveAppearance = saveAppearance;
         _installRootPath = installRootPath ?? string.Empty;
         _saveInstallRoot = saveInstallRoot;
         _updateChannel = string.IsNullOrWhiteSpace(updateChannel) ? "Stable" : updateChannel;
         _saveUpdateChannel = saveUpdateChannel;
+        _deleteLauncherData = deleteLauncherData;
         _initialized = true;
 
         SettingsCategoryList.SelectedIndex = 0;
@@ -78,7 +114,7 @@ public sealed partial class SettingsPage : UserControl
     private void ShowGeneral()
     {
         var page = new GeneralSettingsPage();
-        page.Initialize(_installRootPath, _updateChannel, _windowId, SaveGeneralSettings);
+        page.Initialize(_installRootPath, _updateChannel, _windowId, SaveGeneralSettings, _deleteLauncherData ?? (() => { }));
         SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -101,16 +137,37 @@ public sealed partial class SettingsPage : UserControl
     private void ShowAppearance()
     {
         var page = new AppearanceSettingsPage();
-        page.Initialize(_theme, _fontUri, _windowId, OnAppearanceChanged);
+        page.Initialize(_theme, _fontUri, _material, _transparency, _solidColor, _gradientColors, _windowId, OnAppearanceChanged);
         SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void OnAppearanceChanged(string theme, string? fontUri)
+    private void OnAppearanceChanged(string theme, string? fontUri, string material, double transparency, string solidColor, string[] gradientColors)
     {
         _theme = theme;
         _fontUri = fontUri;
-        _saveAppearance?.Invoke(_theme, _fontUri);
+        _material = material;
+        _transparency = transparency;
+        _solidColor = solidColor;
+        _gradientColors = NormalizeGradientColors(gradientColors);
+        _saveAppearance?.Invoke(_theme, _fontUri, _material, _transparency, _solidColor, (string[])_gradientColors.Clone());
+    }
+
+    private static string[] DefaultGradientColors() => new[] { "#141820", "#1C2838", "#17394A", "#1A202B" };
+
+    private static string[] NormalizeGradientColors(string[]? colors)
+    {
+        string[] normalized = DefaultGradientColors();
+        if (colors is null)
+        {
+            return normalized;
+        }
+
+        for (int i = 0; i < Math.Min(colors.Length, normalized.Length); i++)
+        {
+            normalized[i] = colors[i];
+        }
+        return normalized;
     }
 
     private void BackButton_Click(object sender, RoutedEventArgs e)

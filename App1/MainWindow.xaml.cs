@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
@@ -15,6 +16,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -93,12 +95,17 @@ public sealed partial class MainWindow : Window
         SettingsPageControl.Initialize(
             _config.AppearanceTheme,
             _config.CustomFontUri,
+            _config.BackdropMaterial,
+            _config.MaterialTransparency,
+            _config.SolidColor,
+            NormalizeGradientColors(_config.GradientColors),
             AppWindow.Id,
             SaveAppearanceSettings,
             _config.InstallRootPath ?? ResolveDefaultInstallRoot(),
             SaveInstallRootPath,
             _config.UpdateChannel,
-            SaveUpdateChannel);
+            SaveUpdateChannel,
+            DeleteLauncherData);
         SettingsPageControl.BackRequested += SettingsPageControl_BackRequested;
         SettingsPageControl.ContentViewChanged += (_, _) => ApplySavedAppearance();
         ApplySavedAppearance();
@@ -1553,10 +1560,14 @@ public sealed partial class MainWindow : Window
 
     #region Appearance settings
 
-    private void SaveAppearanceSettings(string theme, string? fontUri)
+    private void SaveAppearanceSettings(string theme, string? fontUri, string material, double transparency, string solidColor, string[] gradientColors)
     {
         _config.AppearanceTheme = theme;
         _config.CustomFontUri = fontUri;
+        _config.BackdropMaterial = material;
+        _config.MaterialTransparency = Math.Clamp(transparency, 0, 100);
+        _config.SolidColor = solidColor;
+        _config.GradientColors = NormalizeGradientColors(gradientColors).ToList();
         SaveLauncherConfig();
         ApplySavedAppearance();
     }
@@ -1569,6 +1580,56 @@ public sealed partial class MainWindow : Window
             "White" => ElementTheme.Light,
             _ => ElementTheme.Default
         };
+
+        if (_config.BackdropMaterial == "Solid color")
+        {
+            SystemBackdrop = null;
+            RootGrid.Background = new SolidColorBrush(ParseSolidColor(_config.SolidColor));
+        }
+        else if (_config.BackdropMaterial == "Gradient")
+        {
+            SystemBackdrop = null;
+            string[] colors = NormalizeGradientColors(_config.GradientColors);
+            var gradientBrush = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0),
+                EndPoint = new Windows.Foundation.Point(1, 1)
+            };
+            for (int i = 0; i < colors.Length; i++)
+            {
+                gradientBrush.GradientStops.Add(new GradientStop
+                {
+                    Color = ParseSolidColor(colors[i]),
+                    Offset = i / 3.0
+                });
+            }
+            RootGrid.Background = gradientBrush;
+        }
+        else
+        {
+            MicaKind micaKind = _config.BackdropMaterial == "Mica Alt" ? MicaKind.BaseAlt : MicaKind.Base;
+            if (SystemBackdrop is MicaBackdrop micaBackdrop)
+            {
+                micaBackdrop.Kind = micaKind;
+            }
+            else
+            {
+                SystemBackdrop = new MicaBackdrop { Kind = micaKind };
+            }
+
+            bool isLightTheme = _config.AppearanceTheme switch
+            {
+                "White" => true,
+                "Dark" => false,
+                _ => RootGrid.ActualTheme == ElementTheme.Light
+            };
+            Color overlayColor = isLightTheme
+                ? Color.FromArgb(255, 248, 248, 250)
+                : Color.FromArgb(255, 31, 32, 36);
+            byte overlayOpacity = (byte)Math.Round(255 * (100 - Math.Clamp(_config.MaterialTransparency, 0, 100)) / 100);
+            RootGrid.Background = new SolidColorBrush(Color.FromArgb(
+                overlayOpacity, overlayColor.R, overlayColor.G, overlayColor.B));
+        }
 
         if (!string.IsNullOrWhiteSpace(_config.CustomFontUri))
         {
@@ -1590,6 +1651,41 @@ public sealed partial class MainWindow : Window
             Application.Current.Resources.Remove("TextControlThemeFontFamily");
             ClearFontFromVisualTree(RootGrid);
         }
+    }
+
+    private static Color ParseSolidColor(string? hex)
+    {
+        if (hex is { Length: 7 } && hex[0] == '#' &&
+            byte.TryParse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte red) &&
+            byte.TryParse(hex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte green) &&
+            byte.TryParse(hex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte blue))
+        {
+            return Color.FromArgb(255, red, green, blue);
+        }
+
+        return Color.FromArgb(255, 32, 33, 36);
+    }
+
+    private static string[] NormalizeGradientColors(IReadOnlyList<string>? colors)
+    {
+        string[] normalized = { "#141820", "#1C2838", "#17394A", "#1A202B" };
+        if (colors is null)
+        {
+            return normalized;
+        }
+
+        for (int i = 0; i < Math.Min(colors.Count, normalized.Length); i++)
+        {
+            string? color = colors[i];
+            if (color is { Length: 7 } && color[0] == '#' &&
+                byte.TryParse(color.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) &&
+                byte.TryParse(color.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) &&
+                byte.TryParse(color.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+            {
+                normalized[i] = color.ToUpperInvariant();
+            }
+        }
+        return normalized;
     }
 
     private static void ApplyFontToVisualTree(DependencyObject root, FontFamily fontFamily)
@@ -2302,6 +2398,43 @@ public sealed partial class MainWindow : Window
 
     #region Configuration and protected credential storage
 
+    private void DeleteLauncherData()
+    {
+        string fontDirectory = Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "BlitzXFonts");
+        if (Directory.Exists(fontDirectory))
+        {
+            Directory.Delete(fontDirectory, recursive: true);
+        }
+
+        if (Directory.Exists(AppDataDirectory))
+        {
+            Directory.Delete(AppDataDirectory, recursive: true);
+        }
+
+        _deviceFlowCancellation?.Cancel();
+        _githubProfile = null;
+        _accountFlyout?.Hide();
+
+        _config.SelectedInstallPath = null;
+        _config.InstallRootPath = null;
+        _config.AccountLogin = null;
+        _config.AccountName = null;
+        _config.AccountAvatarUrl = null;
+        _config.AuthProvider = null;
+        _config.AppearanceTheme = "Match System";
+        _config.BackdropMaterial = "Mica";
+        _config.MaterialTransparency = 100;
+        _config.SolidColor = "#202124";
+        _config.GradientColors = new List<string> { "#141820", "#1C2838", "#17394A", "#1A202B" };
+        _config.UpdateChannel = "Stable";
+        _config.CustomFontUri = null;
+        _config.IgnoredInstallPaths = new List<string>();
+
+        SettingsPageControl.ResetAfterLauncherDataDeleted();
+        UpdateAccountFooter();
+        ApplySavedAppearance();
+    }
+
     private static LauncherConfig LoadLauncherConfig()
     {
         try
@@ -2486,6 +2619,10 @@ public sealed partial class MainWindow : Window
         public string? AccountAvatarUrl { get; set; }
         public string? AuthProvider { get; set; }
         public string AppearanceTheme { get; set; } = "Match System";
+        public string BackdropMaterial { get; set; } = "Mica";
+        public double MaterialTransparency { get; set; } = 100;
+        public string SolidColor { get; set; } = "#202124";
+        public List<string> GradientColors { get; set; } = new() { "#141820", "#1C2838", "#17394A", "#1A202B" };
         public string UpdateChannel { get; set; } = "Stable";
         public string? CustomFontUri { get; set; }
         public List<string> IgnoredInstallPaths { get; set; } = new();

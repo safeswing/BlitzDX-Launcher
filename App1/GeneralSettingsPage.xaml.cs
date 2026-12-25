@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,6 +11,7 @@ public sealed partial class GeneralSettingsPage : UserControl
 {
     private WindowId _windowId;
     private Func<string?, string, bool>? _save;
+    private Action? _deleteLauncherData;
     private string _installRootPath = string.Empty;
     private bool _initializing;
 
@@ -22,10 +24,12 @@ public sealed partial class GeneralSettingsPage : UserControl
         string installRootPath,
         string updateChannel,
         WindowId windowId,
-        Func<string?, string, bool> save)
+        Func<string?, string, bool> save,
+        Action deleteLauncherData)
     {
         _windowId = windowId;
         _save = save;
+        _deleteLauncherData = deleteLauncherData;
         _installRootPath = installRootPath;
         InstallPathText.Text = string.IsNullOrWhiteSpace(installRootPath)
             ? "No writable default folder was found. Choose a folder before downloading a release."
@@ -46,6 +50,16 @@ public sealed partial class GeneralSettingsPage : UserControl
     {
         _installRootPath = path;
         InstallPathText.Text = path;
+    }
+
+    public void ResetAfterLauncherDataDeleted()
+    {
+        _initializing = true;
+        _installRootPath = string.Empty;
+        InstallPathText.Text = "No writable default folder was found. Choose a folder before downloading a release.";
+        UpdateChannelComboBox.SelectedIndex = 0;
+        _initializing = false;
+        GeneralStatusText.Text = "Launcher data deleted.";
     }
 
     private async void ChangeInstallPathButton_Click(object sender, RoutedEventArgs e)
@@ -91,6 +105,34 @@ public sealed partial class GeneralSettingsPage : UserControl
         if (_save(_installRootPath, GetSelectedChannel()))
         {
             GeneralStatusText.Text = "Update channel saved.";
+        }
+    }
+
+    private async void DeleteLauncherDataButton_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = new ContentDialog
+        {
+            Title = "Delete Launcher Data?",
+            Content = "This removes saved settings, cached sign-in, and custom fonts. Installed BlitzDX versions will stay in place.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        try
+        {
+            _deleteLauncherData?.Invoke();
+            GeneralStatusText.Text = "Launcher data deleted.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GeneralStatusText.Text = $"Couldn't delete launcher data: {ex.Message}";
         }
     }
 

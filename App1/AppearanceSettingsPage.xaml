@@ -58,6 +58,116 @@
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </StackPanel>
 
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <StackPanel Spacing="10">
+                <TextBlock Text="Choose Materials"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                <ComboBox x:Name="MaterialComboBox"
+                          Width="260"
+                          HorizontalAlignment="Left"
+                          SelectionChanged="MaterialComboBox_SelectionChanged">
+                    <ComboBoxItem Content="Mica" />
+                    <ComboBoxItem Content="Mica Alt" />
+                    <ComboBoxItem Content="Solid color" />
+                    <ComboBoxItem Content="Gradient" />
+                </ComboBox>
+
+                <StackPanel x:Name="TransparencyPanel" Spacing="6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Transparency"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="TransparencyValueText"
+                                   Grid.Column="1"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <Slider x:Name="TransparencySlider"
+                            Minimum="0"
+                            Maximum="100"
+                            StepFrequency="1"
+                            Value="100"
+                            ValueChanged="TransparencySlider_ValueChanged" />
+                </StackPanel>
+
+                <StackPanel x:Name="SolidColorPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Choose a solid background color"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ColorPicker x:Name="SolidColorPicker"
+                                 IsAlphaEnabled="False"
+                                 IsColorChannelTextInputVisible="True"
+                                 ColorChanged="SolidColorPicker_ColorChanged" />
+                </StackPanel>
+
+                <StackPanel x:Name="GradientColorPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Choose four colors for the gradient"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Grid ColumnSpacing="8" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Button x:Name="GradientColor1Button"
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                HorizontalAlignment="Stretch"
+                                Tag="0"
+                                Click="GradientColorButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="GradientColor1Preview" Width="20" Height="20" CornerRadius="4" Background="#141820" />
+                                <TextBlock Text="Gradient 1" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="GradientColor2Button"
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                Tag="1"
+                                Click="GradientColorButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="GradientColor2Preview" Width="20" Height="20" CornerRadius="4" Background="#1C2838" />
+                                <TextBlock Text="Gradient 2" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="GradientColor3Button"
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                HorizontalAlignment="Stretch"
+                                Tag="2"
+                                Click="GradientColorButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="GradientColor3Preview" Width="20" Height="20" CornerRadius="4" Background="#17394A" />
+                                <TextBlock Text="Gradient 3" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="GradientColor4Button"
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                Tag="3"
+                                Click="GradientColorButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="GradientColor4Preview" Width="20" Height="20" CornerRadius="4" Background="#1A202B" />
+                                <TextBlock Text="Gradient 4" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+
             <TextBlock x:Name="AppearanceStatusText"
                        FontSize="11"
                        TextWrapping="Wrap"
