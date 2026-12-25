@@ -59,12 +59,11 @@
                 <NavigationViewItem x:Name="ReleasesNavItem"
                                     Content="Releases"
                                     Icon="Download"
-                                    Tag="Releases">
-                    <NavigationViewItem.MenuItems>
-                        <NavigationViewItem Content="News"
-                                            Icon="Page"
-                                            Tag="News" />
-                    </NavigationViewItem.MenuItems>
+                                    Tag="Releases" />
+                <NavigationViewItem Content="News" Tag="News">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;" FontFamily="Segoe Fluent Icons" />
+                    </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 

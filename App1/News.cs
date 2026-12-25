@@ -102,7 +102,7 @@ public sealed class GitHubNewsItem
 {
     private static readonly string[] RecognizedTags =
     {
-        "Engine", "Blog", "Launcher", "Major", "Release", "Technology", "Code", "Programming", "Tech"
+        "Engine", "Blog", "Community", "Launcher", "Major", "Release", "Technology", "Code", "Programming", "Tech"
     };
 
     private GitHubNewsItem(string sourceName, string? title, string? description, IReadOnlyList<string> tags)
@@ -144,13 +144,14 @@ public sealed class GitHubNewsItem
                 }
             }
 
-            if (activeField == "Description")
+            if (string.Equals(activeField, "Description", StringComparison.OrdinalIgnoreCase))
             {
-                if (fields[activeField].Length > 0)
+                StringBuilder descriptionBuilder = fields["Description"];
+                if (descriptionBuilder.Length > 0)
                 {
-                    fields[activeField].AppendLine();
+                    descriptionBuilder.AppendLine();
                 }
-                fields[activeField].Append(rawLine.TrimEnd());
+                descriptionBuilder.Append(rawLine.TrimEnd());
             }
         }
 

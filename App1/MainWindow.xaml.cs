@@ -30,8 +30,7 @@ namespace App1;
 
 public sealed partial class MainWindow : Window
 {
-    // Register a GitHub App with Device Flow enabled, then replace this value with its Client ID.
-    // The Client ID is public application metadata; never put a client secret in a desktop app.
+  
     private const string GitHubOAuthClientId = "Iv23liBQdkzOfKX8xxAa";
     private const string GitHubApiUserAgent = "BlitzX-Hub/1.0";
 
