@@ -120,6 +120,10 @@ public sealed partial class SettingsPage : UserControl
         {
             ShowAppearance();
         }
+        else if (string.Equals(item.Tag as string, "Subscription", StringComparison.Ordinal))
+        {
+            ShowSubscription();
+        }
         else
         {
             ShowGeneral();
@@ -166,6 +170,12 @@ public sealed partial class SettingsPage : UserControl
             _windowId,
             OnAppearanceChanged);
         SettingsContentHost.Content = page;
+        ContentViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowSubscription()
+    {
+        SettingsContentHost.Content = new FreeSubscriptionSettingsPage();
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
 

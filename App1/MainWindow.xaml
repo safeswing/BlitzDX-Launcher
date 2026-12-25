@@ -100,6 +100,10 @@
                                                Text="GitHub account"
                                                FontSize="11"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="AccountSubscriptionIdText"
+                                               Visibility="Collapsed"
+                                               FontSize="9"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 </StackPanel>
                                 <FontIcon Grid.Column="2"
                                           Glyph="&#xE70D;"

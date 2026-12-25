@@ -59,6 +59,12 @@
                             <TextBlock Text="Appearance" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
+                    <ListViewItem Tag="Subscription">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon Glyph="&#xE8D7;" />
+                            <TextBlock Text="Subscription" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
                 </ListView>
             </Border>
 

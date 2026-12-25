@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -32,6 +33,7 @@ namespace App1;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly bool SupportsProAppearance = false;
     private static readonly string[] AccentResourceKeys =
     {
         "SystemAccentColor",
@@ -112,6 +114,7 @@ public sealed partial class MainWindow : Window
     private ReleaseFilter _currentFilter = ReleaseFilter.All;
     private bool _newsOldestFirst;
     private GitHubProfile? _githubProfile;
+    private bool _githubSessionVerified;
     private Flyout? _accountFlyout;
     private CancellationTokenSource? _deviceFlowCancellation;
     private CancellationTokenSource? _transferCancellation;
@@ -159,14 +162,14 @@ public sealed partial class MainWindow : Window
 
         SettingsPageControl.Initialize(
             _config.AppearanceTheme,
-            _config.CustomFontUri,
-            _config.BackdropMaterial,
-            _config.MaterialTransparency,
-            _config.SolidColor,
+            SupportsProAppearance ? _config.CustomFontUri : null,
+            SupportsProAppearance ? _config.BackdropMaterial : "Mica",
+            SupportsProAppearance ? _config.MaterialTransparency : 100,
+            SupportsProAppearance ? _config.SolidColor : "#202124",
             NormalizeGradientColors(_config.GradientColors),
             _config.GradientAngle,
             _config.GradientStyle,
-            _config.AccentColor,
+            SupportsProAppearance ? _config.AccentColor : null,
             AppWindow.Id,
             SaveAppearanceSettings,
             _config.InstallRootPath ?? ResolveDefaultInstallRoot(),
@@ -194,11 +197,11 @@ public sealed partial class MainWindow : Window
         {
             if (string.Equals(_config.AuthProvider, "GitHub App", StringComparison.Ordinal))
             {
-                _ = RestoreOAuthProfileAsync();
+                await RestoreOAuthProfileAsync();
             }
             else if (string.Equals(_config.AuthProvider, "GitHub CLI", StringComparison.Ordinal))
             {
-                _ = RestoreGitHubCliProfileAsync();
+                await RestoreGitHubCliProfileAsync();
             }
         }
         await ScanForInstallationsAsync();
@@ -1812,6 +1815,13 @@ public sealed partial class MainWindow : Window
         string? accentColor)
     {
         _config.AppearanceTheme = theme;
+        if (!SupportsProAppearance)
+        {
+            SaveLauncherConfig();
+            ApplySavedAppearance();
+            return;
+        }
+
         _config.CustomFontUri = fontUri;
         _config.BackdropMaterial = material;
         _config.MaterialTransparency = Math.Clamp(transparency, 0, 100);
@@ -1833,14 +1843,20 @@ public sealed partial class MainWindow : Window
             _ => ElementTheme.Default
         };
 
-        ApplyAccentResources();
+        if (SupportsProAppearance)
+        {
+            ApplyAccentResources();
+        }
 
-        if (_config.BackdropMaterial == "Solid color")
+        string effectiveMaterial = SupportsProAppearance ? _config.BackdropMaterial : "Mica";
+        double effectiveTransparency = SupportsProAppearance ? _config.MaterialTransparency : 100;
+
+        if (effectiveMaterial == "Solid color")
         {
             SystemBackdrop = null;
             RootGrid.Background = new SolidColorBrush(ParseSolidColor(_config.SolidColor));
         }
-        else if (_config.BackdropMaterial == "Gradient")
+        else if (effectiveMaterial == "Gradient")
         {
             SystemBackdrop = null;
             string[] colors = NormalizeGradientColors(_config.GradientColors);
@@ -1885,7 +1901,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            MicaKind micaKind = _config.BackdropMaterial == "Mica Alt" ? MicaKind.BaseAlt : MicaKind.Base;
+            MicaKind micaKind = effectiveMaterial == "Mica Alt" ? MicaKind.BaseAlt : MicaKind.Base;
             if (SystemBackdrop is MicaBackdrop micaBackdrop)
             {
                 micaBackdrop.Kind = micaKind;
@@ -1904,12 +1920,12 @@ public sealed partial class MainWindow : Window
             Color overlayColor = isLightTheme
                 ? Color.FromArgb(255, 248, 248, 250)
                 : Color.FromArgb(255, 31, 32, 36);
-            byte overlayOpacity = (byte)Math.Round(255 * (100 - Math.Clamp(_config.MaterialTransparency, 0, 100)) / 100);
+            byte overlayOpacity = (byte)Math.Round(255 * (100 - Math.Clamp(effectiveTransparency, 0, 100)) / 100);
             RootGrid.Background = new SolidColorBrush(Color.FromArgb(
                 overlayOpacity, overlayColor.R, overlayColor.G, overlayColor.B));
         }
 
-        if (!string.IsNullOrWhiteSpace(_config.CustomFontUri))
+        if (SupportsProAppearance && !string.IsNullOrWhiteSpace(_config.CustomFontUri))
         {
             try
             {
@@ -2311,6 +2327,8 @@ public sealed partial class MainWindow : Window
         {
             AccountDisplayName.Text = "Sign in";
             AccountSubText.Text = "GitHub account";
+            AccountSubscriptionIdText.Text = string.Empty;
+            AccountSubscriptionIdText.Visibility = Visibility.Collapsed;
             AccountAvatar.DisplayName = "Not signed in";
             AccountAvatar.Initials = "?";
             AccountAvatar.ProfilePicture = null;
@@ -2319,6 +2337,10 @@ public sealed partial class MainWindow : Window
 
         AccountDisplayName.Text = _githubProfile.DisplayName;
         AccountSubText.Text = $"@{_githubProfile.Login}";
+        AccountSubscriptionIdText.Text = _githubSessionVerified
+            ? $"ID: {GetOrCreateSubscriptionUserId(_githubProfile.Login)}"
+            : string.Empty;
+        AccountSubscriptionIdText.Visibility = _githubSessionVerified ? Visibility.Visible : Visibility.Collapsed;
         AccountAvatar.DisplayName = _githubProfile.DisplayName;
         AccountAvatar.Initials = _githubProfile.Initials;
         AccountAvatar.ProfilePicture = null;
@@ -2326,6 +2348,30 @@ public sealed partial class MainWindow : Window
         {
             AccountAvatar.ProfilePicture = new BitmapImage(avatarUri);
         }
+    }
+
+    private string GetOrCreateSubscriptionUserId(string accountLogin)
+    {
+        _config.SubscriptionIdsByAccount ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? existingKey = _config.SubscriptionIdsByAccount.Keys.FirstOrDefault(key =>
+            string.Equals(key, accountLogin, StringComparison.OrdinalIgnoreCase));
+        if (existingKey is not null &&
+            _config.SubscriptionIdsByAccount.TryGetValue(existingKey, out string? existingId) &&
+            existingId is { Length: 24 } && existingId.All(char.IsAsciiDigit))
+        {
+            return existingId;
+        }
+
+        char[] digits = new char[24];
+        for (int i = 0; i < digits.Length; i++)
+        {
+            digits[i] = (char)('0' + RandomNumberGenerator.GetInt32(0, 10));
+        }
+
+        string newId = new(digits);
+        _config.SubscriptionIdsByAccount[accountLogin] = newId;
+        SaveLauncherConfig();
+        return newId;
     }
 
     private void MoreAccountOptionsButton_Click(object sender, RoutedEventArgs e)
@@ -2458,6 +2504,7 @@ public sealed partial class MainWindow : Window
                 GitHubProfile profile = await GetGitHubProfileAsync(tokens.AccessToken, _deviceFlowCancellation.Token);
                 SaveProtectedCredential(tokens);
                 _githubProfile = profile;
+                _githubSessionVerified = true;
                 _config.AccountLogin = profile.Login;
                 _config.AccountName = profile.Name;
                 _config.AccountAvatarUrl = profile.AvatarUrl;
@@ -2599,6 +2646,7 @@ public sealed partial class MainWindow : Window
                 Name = root.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? string.Empty : string.Empty,
                 AvatarUrl = root.TryGetProperty("avatar_url", out JsonElement avatar) ? avatar.GetString() ?? string.Empty : string.Empty
             };
+            _githubSessionVerified = true;
             _config.AccountLogin = _githubProfile.Login;
             _config.AccountName = _githubProfile.Name;
             _config.AccountAvatarUrl = _githubProfile.AvatarUrl;
@@ -2696,6 +2744,7 @@ public sealed partial class MainWindow : Window
 
             GitHubProfile profile = await GetGitHubProfileAsync(tokens.AccessToken);
             _githubProfile = profile;
+            _githubSessionVerified = true;
             _config.AccountLogin = profile.Login;
             _config.AccountName = profile.Name;
             _config.AccountAvatarUrl = profile.AvatarUrl;
@@ -2733,6 +2782,7 @@ public sealed partial class MainWindow : Window
                 Name = root.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? string.Empty : string.Empty,
                 AvatarUrl = root.TryGetProperty("avatar_url", out JsonElement avatar) ? avatar.GetString() ?? string.Empty : string.Empty
             };
+            _githubSessionVerified = true;
             _config.AccountLogin = _githubProfile.Login;
             _config.AccountName = _githubProfile.Name;
             _config.AccountAvatarUrl = _githubProfile.AvatarUrl;
@@ -2748,6 +2798,7 @@ public sealed partial class MainWindow : Window
     private void ClearCachedAccount()
     {
         _githubProfile = null;
+        _githubSessionVerified = false;
         _config.AccountLogin = null;
         _config.AccountName = null;
         _config.AccountAvatarUrl = null;
@@ -2790,6 +2841,7 @@ public sealed partial class MainWindow : Window
     private async void LogOutButton_Click(object sender, RoutedEventArgs e)
     {
         _githubProfile = null;
+        _githubSessionVerified = false;
         _config.AccountLogin = null;
         _config.AccountName = null;
         _config.AccountAvatarUrl = null;
@@ -2831,6 +2883,7 @@ public sealed partial class MainWindow : Window
 
         _deviceFlowCancellation?.Cancel();
         _githubProfile = null;
+        _githubSessionVerified = false;
         _accountFlyout?.Hide();
 
         _config.SelectedInstallPath = null;
@@ -2839,6 +2892,7 @@ public sealed partial class MainWindow : Window
         _config.AccountName = null;
         _config.AccountAvatarUrl = null;
         _config.AuthProvider = null;
+        _config.SubscriptionIdsByAccount = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         _config.AppearanceTheme = "Match System";
         _config.BackdropMaterial = "Mica";
         _config.MaterialTransparency = 100;
@@ -3039,6 +3093,7 @@ public sealed partial class MainWindow : Window
         public string? AccountName { get; set; }
         public string? AccountAvatarUrl { get; set; }
         public string? AuthProvider { get; set; }
+        public Dictionary<string, string> SubscriptionIdsByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string AppearanceTheme { get; set; } = "Match System";
         public string BackdropMaterial { get; set; } = "Mica";
         public double MaterialTransparency { get; set; } = 100;
