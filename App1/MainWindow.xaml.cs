@@ -101,6 +101,7 @@ public sealed partial class MainWindow : Window
     private readonly GitHubNewsService _newsService = new();
     private readonly ObservableCollection<GitHubRelease> _visibleReleases = new();
     private readonly ObservableCollection<GitHubNewsItem> _visibleNews = new();
+    private readonly ObservableCollection<QueuedTransfer> _pendingTransfers = new();
     private readonly HashSet<string> _selectedNewsTags = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<BlitzDXInstallation> _detectedInstallations = new();
     private readonly LauncherConfig _config = LoadLauncherConfig();
@@ -119,7 +120,11 @@ public sealed partial class MainWindow : Window
     private bool _transferRunning;
     private Stopwatch? _transferSpeedWatch;
     private long _transferInitialBytes;
+    private long? _transferTotalBytes;
+    private double _transferBytesPerSecond;
     private bool _transferSpeedStarted;
+
+    public ObservableCollection<QueuedTransfer> PendingTransfers => _pendingTransfers;
 
     private static string AppDataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlitzX Hub");
@@ -265,6 +270,9 @@ public sealed partial class MainWindow : Window
             case "News":
                 await ShowNewsAsync();
                 break;
+            case "DownloadManager":
+                ShowDownloadManager();
+                break;
         }
     }
 
@@ -273,6 +281,7 @@ public sealed partial class MainWindow : Window
         SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
         NewsView.Visibility = Visibility.Collapsed;
+        DownloadManagerView.Visibility = Visibility.Collapsed;
         HomeView.Visibility = Visibility.Visible;
         FadeIn(HomeView);
         RootNavigationView.SelectedItem = HomeNavItem;
@@ -284,6 +293,7 @@ public sealed partial class MainWindow : Window
         HomeView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
         NewsView.Visibility = Visibility.Collapsed;
+        DownloadManagerView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Visible;
         FadeIn(SettingsView);
         RootNavigationView.SelectedItem = null;
@@ -300,6 +310,7 @@ public sealed partial class MainWindow : Window
         HomeView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Collapsed;
         NewsView.Visibility = Visibility.Collapsed;
+        DownloadManagerView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Visible;
         FadeIn(ReleaseBrowser);
 
@@ -318,6 +329,7 @@ public sealed partial class MainWindow : Window
         HomeView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
+        DownloadManagerView.Visibility = Visibility.Collapsed;
         NewsView.Visibility = Visibility.Visible;
         NewsListPanel.Visibility = Visibility.Visible;
         NewsArticlePanel.Visibility = Visibility.Collapsed;
@@ -331,6 +343,18 @@ public sealed partial class MainWindow : Window
         {
             ApplyNewsFilters();
         }
+    }
+
+    private void ShowDownloadManager()
+    {
+        HomeView.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = Visibility.Collapsed;
+        ReleaseBrowser.Visibility = Visibility.Collapsed;
+        NewsView.Visibility = Visibility.Collapsed;
+        TransferPanel.Visibility = Visibility.Collapsed;
+        DownloadManagerView.Visibility = Visibility.Visible;
+        FadeIn(DownloadManagerView);
+        RootNavigationView.SelectedItem = DownloadManagerNavItem;
     }
 
     #endregion
@@ -1254,7 +1278,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RunReleaseTransferAsync(GitHubRelease release, string? destinationPath, bool isUpgrade)
     {
-        if (_transferRunning || release.PreferredAsset is not GitHubReleaseAsset asset)
+        if (release.PreferredAsset is not GitHubReleaseAsset asset)
         {
             return;
         }
@@ -1281,20 +1305,84 @@ public sealed partial class MainWindow : Window
             targetPath = GetNewInstallationPath(installRoot, release.TagName);
         }
 
+        _pendingTransfers.Add(new QueuedTransfer(release, targetPath, isUpgrade, asset.Name, asset.Size));
+        RefreshTransferQueueUi();
+        if (!_transferRunning)
+        {
+            await ProcessTransferQueueAsync();
+        }
+    }
+
+    private async Task ProcessTransferQueueAsync()
+    {
+        if (_transferRunning)
+        {
+            return;
+        }
+
         _transferRunning = true;
+        try
+        {
+            while (_pendingTransfers.Count > 0)
+            {
+                QueuedTransfer transfer = _pendingTransfers[0];
+                _pendingTransfers.RemoveAt(0);
+                RefreshTransferQueueUi();
+                await ProcessQueuedTransferAsync(transfer);
+            }
+        }
+        finally
+        {
+            _transferRunning = false;
+            _transferCancellation?.Dispose();
+            _transferCancellation = null;
+            DownloadManagerCancelButton.IsEnabled = false;
+            RefreshTransferQueueUi();
+        }
+    }
+
+    private void RefreshTransferQueueUi()
+    {
+        DownloadQueueTitleText.Text = $"Up next ({_pendingTransfers.Count})";
+        DownloadQueueSection.Visibility = _pendingTransfers.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private async Task ProcessQueuedTransferAsync(QueuedTransfer transfer)
+    {
+        GitHubRelease release = transfer.Release;
+        string targetPath = transfer.DestinationPath;
+        bool isUpgrade = transfer.IsUpgrade;
+        GitHubReleaseAsset asset = release.PreferredAsset!;
+
         _activeTransferRelease = release;
         _transferCancellation = new CancellationTokenSource();
         _transferSpeedWatch = Stopwatch.StartNew();
         _transferInitialBytes = 0;
+        _transferTotalBytes = asset.Size > 0 ? asset.Size : null;
+        _transferBytesPerSecond = 0;
         _transferSpeedStarted = false;
-        TransferTitleText.Text = "Downloading...";
+        TransferTitleText.Text = isUpgrade ? "Upgrading..." : "Downloading...";
         TransferDetailText.Text = $"{release.DisplayName} · {asset.Name}";
         TransferProgressBar.Value = 0;
         TransferProgressBar.IsIndeterminate = false;
-        TransferAmountText.Text = "0 MB";
+        TransferAmountText.Text = FormatTransferAmount(0, _transferTotalBytes);
         TransferPercentText.Text = "0%";
+        TransferEtaText.Text = "ETA: Calculating...";
         TransferCancelButton.IsEnabled = true;
         TransferDoneButton.IsEnabled = false;
+
+        DownloadManagerTitleText.Text = isUpgrade ? "Upgrading..." : "Downloading...";
+        DownloadManagerDetailText.Text = $"{release.DisplayName} · {asset.Name}";
+        DownloadManagerProgressBar.Value = 0;
+        DownloadManagerProgressBar.IsIndeterminate = false;
+        DownloadManagerAmountText.Text = FormatTransferAmount(0, _transferTotalBytes);
+        DownloadManagerPercentText.Text = "0%";
+        DownloadManagerSpeedText.Text = "Speed: 0 KB/s";
+        DownloadManagerEtaText.Text = "ETA: Calculating...";
+        DownloadManagerCancelButton.IsEnabled = true;
+
         TransferPanel.Visibility = Visibility.Visible;
         FadeIn(TransferPanel);
 
@@ -1311,8 +1399,17 @@ public sealed partial class MainWindow : Window
                 ? "Download complete. Applying the new engine files while keeping your existing data."
                 : "Download complete. Adding BlitzDX to your Home installations.";
             TransferProgressBar.Value = 100;
+            TransferProgressBar.IsIndeterminate = false;
             TransferPercentText.Text = "100%";
+            TransferEtaText.Text = "ETA: Applying...";
             TransferCancelButton.IsEnabled = false;
+            DownloadManagerTitleText.Text = TransferTitleText.Text;
+            DownloadManagerDetailText.Text = TransferDetailText.Text;
+            DownloadManagerProgressBar.Value = 100;
+            DownloadManagerProgressBar.IsIndeterminate = false;
+            DownloadManagerPercentText.Text = "100%";
+            DownloadManagerEtaText.Text = "ETA: Applying...";
+            DownloadManagerCancelButton.IsEnabled = false;
 
             await Task.Run(() => InstallReleaseArchive(archivePath, targetPath, release.TagName));
             await ScanForInstallationsAsync();
@@ -1322,13 +1419,20 @@ public sealed partial class MainWindow : Window
             {
                 SelectInstallation(installed);
             }
-            ShowHome();
+            if (DownloadManagerView.Visibility != Visibility.Visible)
+            {
+                ShowHome();
+            }
 
             TransferTitleText.Text = "Done";
             TransferDetailText.Text = isUpgrade
                 ? "BlitzDX was upgraded. Your existing files and data were kept."
                 : "BlitzDX is installed and ready in Home.";
             TransferDoneButton.IsEnabled = true;
+            DownloadManagerTitleText.Text = "Done";
+            DownloadManagerDetailText.Text = TransferDetailText.Text;
+            TransferEtaText.Text = "ETA: Complete";
+            DownloadManagerEtaText.Text = "ETA: Complete";
         }
         catch (OperationCanceledException)
         {
@@ -1336,6 +1440,11 @@ public sealed partial class MainWindow : Window
             TransferDetailText.Text = "The partial download was kept. Start this release again to resume it.";
             TransferCancelButton.IsEnabled = false;
             TransferDoneButton.IsEnabled = true;
+            TransferEtaText.Text = "ETA: Canceled";
+            DownloadManagerTitleText.Text = TransferTitleText.Text;
+            DownloadManagerDetailText.Text = TransferDetailText.Text;
+            DownloadManagerCancelButton.IsEnabled = false;
+            DownloadManagerEtaText.Text = "ETA: Canceled";
         }
         catch (Exception ex)
         {
@@ -1343,12 +1452,17 @@ public sealed partial class MainWindow : Window
             TransferDetailText.Text = ex.Message;
             TransferCancelButton.IsEnabled = false;
             TransferDoneButton.IsEnabled = true;
+            TransferEtaText.Text = "ETA: Unavailable";
+            DownloadManagerTitleText.Text = TransferTitleText.Text;
+            DownloadManagerDetailText.Text = TransferDetailText.Text;
+            DownloadManagerCancelButton.IsEnabled = false;
+            DownloadManagerEtaText.Text = "ETA: Unavailable";
         }
         finally
         {
-            _transferRunning = false;
             _transferCancellation?.Dispose();
             _transferCancellation = null;
+            DownloadManagerCancelButton.IsEnabled = false;
         }
     }
 
@@ -1364,22 +1478,78 @@ public sealed partial class MainWindow : Window
         double downloadedMb = progress.BytesDownloaded / (1024d * 1024d);
         long transferredBytes = Math.Max(0, progress.BytesDownloaded - _transferInitialBytes);
         double elapsedSeconds = Math.Max(0.001, _transferSpeedWatch?.Elapsed.TotalSeconds ?? 0.001);
-        string speedLabel = FormatTransferSpeed(transferredBytes / elapsedSeconds);
-        if (progress.TotalBytes is long totalBytes && totalBytes > 0)
+        _transferBytesPerSecond = transferredBytes / elapsedSeconds;
+        if (progress.TotalBytes is long reportedTotal && reportedTotal > 0)
+        {
+            _transferTotalBytes = reportedTotal;
+        }
+
+        string speedLabel = FormatTransferSpeed(_transferBytesPerSecond);
+        string etaLabel = FormatTransferEta(_transferTotalBytes, progress.BytesDownloaded, _transferBytesPerSecond);
+        if (_transferTotalBytes is long totalBytes && totalBytes > 0)
         {
             double totalMb = totalBytes / (1024d * 1024d);
             double percent = Math.Clamp(progress.BytesDownloaded * 100d / totalBytes, 0, 100);
             TransferProgressBar.IsIndeterminate = false;
             TransferProgressBar.Value = percent;
+            DownloadManagerProgressBar.IsIndeterminate = false;
+            DownloadManagerProgressBar.Value = percent;
             TransferAmountText.Text = $"{downloadedMb:0.0} MB of {totalMb:0.0} MB · {speedLabel}";
+            DownloadManagerAmountText.Text = $"{downloadedMb:0.0} MB of {totalMb:0.0} MB";
             TransferPercentText.Text = $"{percent:0}%";
+            DownloadManagerPercentText.Text = $"{percent:0}%";
         }
         else
         {
             TransferProgressBar.IsIndeterminate = true;
+            DownloadManagerProgressBar.IsIndeterminate = true;
             TransferAmountText.Text = $"{downloadedMb:0.0} MB downloaded · {speedLabel}";
+            DownloadManagerAmountText.Text = $"{downloadedMb:0.0} MB downloaded";
             TransferPercentText.Text = "";
+            DownloadManagerPercentText.Text = "";
         }
+        TransferEtaText.Text = etaLabel;
+        DownloadManagerSpeedText.Text = $"Speed: {speedLabel}";
+        DownloadManagerEtaText.Text = etaLabel;
+    }
+
+    private static string FormatTransferAmount(long downloadedBytes, long? totalBytes)
+    {
+        double downloadedMb = downloadedBytes / (1024d * 1024d);
+        return totalBytes is long total && total > 0
+            ? $"{downloadedMb:0.0} MB of {total / (1024d * 1024d):0.0} MB"
+            : $"{downloadedMb:0.0} MB downloaded";
+    }
+
+    private static string FormatTransferEta(long? totalBytes, long downloadedBytes, double bytesPerSecond)
+    {
+        if (totalBytes is not long total || total <= 0)
+        {
+            return "ETA: —";
+        }
+
+        long remainingBytes = Math.Max(0, total - downloadedBytes);
+        if (remainingBytes == 0)
+        {
+            return "ETA: Complete";
+        }
+        if (bytesPerSecond <= 0)
+        {
+            return "ETA: Calculating...";
+        }
+
+        double secondsRemaining = remainingBytes / bytesPerSecond;
+        if (secondsRemaining >= 3600)
+        {
+            TimeSpan eta = TimeSpan.FromSeconds(secondsRemaining);
+            return $"ETA: {(int)eta.TotalHours}h {eta.Minutes}m";
+        }
+        if (secondsRemaining >= 60)
+        {
+            TimeSpan eta = TimeSpan.FromSeconds(secondsRemaining);
+            return $"ETA: {eta.Minutes}m {eta.Seconds}s";
+        }
+        return $"ETA: {Math.Max(1, (int)Math.Ceiling(secondsRemaining))}s";
     }
 
     private static string FormatTransferSpeed(double bytesPerSecond)
@@ -1402,9 +1572,16 @@ public sealed partial class MainWindow : Window
         if (_transferRunning)
         {
             TransferCancelButton.IsEnabled = false;
+            DownloadManagerCancelButton.IsEnabled = false;
             TransferDetailText.Text = "Canceling download...";
+            DownloadManagerDetailText.Text = TransferDetailText.Text;
             _transferCancellation?.Cancel();
         }
+    }
+
+    private void TransferHideButton_Click(object sender, RoutedEventArgs e)
+    {
+        TransferPanel.Visibility = Visibility.Collapsed;
     }
 
     private async void TransferWhatsNewButton_Click(object sender, RoutedEventArgs e)

@@ -61,6 +61,10 @@
                         <FontIcon Glyph="&#xE8A5;" FontFamily="Segoe Fluent Icons" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="DownloadManagerNavItem"
+                                    Content="Download Manager"
+                                    Icon="Download"
+                                    Tag="DownloadManager" />
             </NavigationView.MenuItems>
 
             <NavigationView.PaneFooter>
@@ -756,6 +760,137 @@
                     <local:SettingsPage x:Name="SettingsPageControl" />
                     </Grid>
 
+                    <!-- Persistent transfer status; closing the compact card never cancels a transfer. -->
+                    <Grid x:Name="DownloadManagerView" Visibility="Collapsed">
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                      HorizontalScrollMode="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <Grid Margin="42,28,42,48">
+                            <StackPanel Width="760"
+                                        MaxWidth="{Binding ActualWidth, ElementName=WorkspaceGrid}"
+                                        HorizontalAlignment="Center"
+                                        Spacing="14">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="BLITZX HUB"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="130"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="Download Manager"
+                                               FontSize="30"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="Track downloads and updates while they run."
+                                               FontSize="13"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <StackPanel Spacing="5">
+                                            <TextBlock x:Name="DownloadManagerTitleText"
+                                                       Text="No current transfer"
+                                                       FontSize="20"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <TextBlock x:Name="DownloadManagerDetailText"
+                                                       Text="Start a download or update and its progress will appear here."
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                        <ProgressBar x:Name="DownloadManagerProgressBar"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Value="0"
+                                                     Height="7" />
+                                        <Grid ColumnSpacing="16" RowSpacing="5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock x:Name="DownloadManagerAmountText"
+                                                       Text="0 MB"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="DownloadManagerPercentText"
+                                                       Grid.Column="1"
+                                                       Text="0%"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="DownloadManagerSpeedText"
+                                                       Grid.Row="1"
+                                                       Text="Speed: —"
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="DownloadManagerEtaText"
+                                                       Grid.Row="1"
+                                                       Grid.Column="1"
+                                                       Text="ETA: —"
+                                                       FontSize="12"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </Grid>
+                                        <Button x:Name="DownloadManagerCancelButton"
+                                                Content="Cancel"
+                                                HorizontalAlignment="Right"
+                                                IsEnabled="False"
+                                                Click="TransferCancelButton_Click" />
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel x:Name="DownloadQueueSection"
+                                            Visibility="Collapsed"
+                                            Spacing="9">
+                                    <TextBlock x:Name="DownloadQueueTitleText"
+                                               Text="Up next"
+                                               FontSize="17"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <ItemsControl ItemsSource="{x:Bind PendingTransfers, Mode=OneWay}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="9"
+                                                        Padding="14"
+                                                        Opacity="0.55">
+                                                    <StackPanel Spacing="5">
+                                                        <TextBlock Text="{Binding DisplayTitle}"
+                                                                   FontSize="15"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                                        <TextBlock Text="{Binding DisplayDetail}"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Text="Waiting for the current transfer"
+                                                                   FontSize="12"
+                                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
+
                     <!-- Compact, nonblocking native WinUI download status. -->
                     <Grid x:Name="TransferPanel"
                           Visibility="Collapsed"
@@ -772,17 +907,34 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Bottom">
                             <StackPanel Spacing="12">
-                                <StackPanel Spacing="5">
-                                    <TextBlock x:Name="TransferTitleText"
-                                               Text="Downloading..."
-                                               FontSize="20"
-                                               FontWeight="SemiBold"
-                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock x:Name="TransferDetailText"
-                                               Text="Preparing your release."
-                                               TextWrapping="Wrap"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock x:Name="TransferTitleText"
+                                                   Text="Downloading..."
+                                                   FontSize="20"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock x:Name="TransferDetailText"
+                                                   Text="Preparing your release."
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Button x:Name="TransferHideButton"
+                                            Grid.Column="1"
+                                            Width="32"
+                                            Height="32"
+                                            Padding="0"
+                                            VerticalAlignment="Top"
+                                            ToolTipService.ToolTip="Hide transfer panel"
+                                            AutomationProperties.Name="Hide transfer panel"
+                                            Click="TransferHideButton_Click">
+                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                    </Button>
+                                </Grid>
 
                                 <ProgressBar x:Name="TransferProgressBar"
                                              Minimum="0"
@@ -804,6 +956,11 @@
                                                FontSize="12"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
+                                <TextBlock x:Name="TransferEtaText"
+                                           Text="ETA: —"
+                                           FontSize="11"
+                                           HorizontalAlignment="Right"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 <StackPanel Orientation="Horizontal"
                                             HorizontalAlignment="Right"
                                             Spacing="8">
