@@ -108,8 +108,43 @@
                 </StackPanel>
 
                 <StackPanel x:Name="GradientColorPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Gradient style"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ComboBox x:Name="GradientStyleComboBox"
+                              Width="220"
+                              HorizontalAlignment="Left"
+                              SelectionChanged="GradientStyleComboBox_SelectionChanged">
+                        <ComboBoxItem Content="Linear" />
+                        <ComboBoxItem Content="Radial" />
+                    </ComboBox>
+                    <StackPanel x:Name="GradientAnglePanel" Spacing="6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Direction"
+                                       FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="GradientAngleText"
+                                       Grid.Column="1"
+                                       FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="GradientAngleSlider"
+                                Minimum="0"
+                                Maximum="360"
+                                StepFrequency="1"
+                                Value="45"
+                                ValueChanged="GradientAngleSlider_ValueChanged" />
+                        <TextBlock Text="0° runs left to right; 90° runs top to bottom."
+                                   FontSize="11"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
                     <TextBlock Text="Choose four colors for the gradient"
                                FontSize="12"
+                               Margin="0,8,0,0"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Grid ColumnSpacing="8" RowSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -165,6 +200,48 @@
                             </StackPanel>
                         </Button>
                     </Grid>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Accent Color"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Text="Choose the color used by primary buttons and UI highlights."
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border x:Name="AccentColorPreview"
+                                Width="28"
+                                Height="28"
+                                CornerRadius="6"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                        <TextBlock x:Name="AccentColorValueText"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Choose Accent Color"
+                                Click="ChooseAccentColorButton_Click" />
+                        <Button Content="Use Windows accent"
+                                Click="UseWindowsAccentButton_Click" />
+                        <Button x:Name="RelaunchButton"
+                                Content="Relaunch"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Visibility="Collapsed"
+                                Click="RelaunchButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="RelaunchHintText"
+                               Text="Relaunch to fully apply the changed accent color."
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 </StackPanel>
             </StackPanel>
 

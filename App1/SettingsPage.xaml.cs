@@ -13,9 +13,13 @@ public sealed partial class SettingsPage : UserControl
     private double _transparency = 100;
     private string _solidColor = "#202124";
     private string[] _gradientColors = { "#141820", "#1C2838", "#17394A", "#1A202B" };
+    private int _gradientAngle = 45;
+    private string _gradientStyle = "Linear";
+    private string? _accentColor;
+    private string? _initialAccentColor;
     private string _installRootPath = string.Empty;
     private WindowId _windowId;
-    private Action<string, string?, string, double, string, string[]>? _saveAppearance;
+    private Action<string, string?, string, double, string, string[], int, string, string?>? _saveAppearance;
     private Func<string, bool>? _saveInstallRoot;
     private Action<string>? _saveUpdateChannel;
     private Action? _deleteLauncherData;
@@ -42,6 +46,10 @@ public sealed partial class SettingsPage : UserControl
         _transparency = 100;
         _solidColor = "#202124";
         _gradientColors = DefaultGradientColors();
+        _gradientAngle = 45;
+        _gradientStyle = "Linear";
+        _accentColor = null;
+        _initialAccentColor = null;
         _installRootPath = string.Empty;
         _updateChannel = "Stable";
 
@@ -67,8 +75,11 @@ public sealed partial class SettingsPage : UserControl
         double transparency,
         string? solidColor,
         string[]? gradientColors,
+        int gradientAngle,
+        string? gradientStyle,
+        string? accentColor,
         WindowId windowId,
-        Action<string, string?, string, double, string, string[]> saveAppearance,
+        Action<string, string?, string, double, string, string[], int, string, string?> saveAppearance,
         string? installRootPath,
         Func<string, bool> saveInstallRoot,
         string? updateChannel,
@@ -81,6 +92,10 @@ public sealed partial class SettingsPage : UserControl
         _transparency = Math.Clamp(transparency, 0, 100);
         _solidColor = string.IsNullOrWhiteSpace(solidColor) ? "#202124" : solidColor;
         _gradientColors = NormalizeGradientColors(gradientColors);
+        _gradientAngle = Math.Clamp(gradientAngle, 0, 360);
+        _gradientStyle = gradientStyle == "Radial" ? "Radial" : "Linear";
+        _accentColor = accentColor;
+        _initialAccentColor = accentColor;
         _windowId = windowId;
         _saveAppearance = saveAppearance;
         _installRootPath = installRootPath ?? string.Empty;
@@ -137,12 +152,33 @@ public sealed partial class SettingsPage : UserControl
     private void ShowAppearance()
     {
         var page = new AppearanceSettingsPage();
-        page.Initialize(_theme, _fontUri, _material, _transparency, _solidColor, _gradientColors, _windowId, OnAppearanceChanged);
+        page.Initialize(
+            _theme,
+            _fontUri,
+            _material,
+            _transparency,
+            _solidColor,
+            _gradientColors,
+            _gradientAngle,
+            _gradientStyle,
+            _accentColor,
+            _initialAccentColor,
+            _windowId,
+            OnAppearanceChanged);
         SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void OnAppearanceChanged(string theme, string? fontUri, string material, double transparency, string solidColor, string[] gradientColors)
+    private void OnAppearanceChanged(
+        string theme,
+        string? fontUri,
+        string material,
+        double transparency,
+        string solidColor,
+        string[] gradientColors,
+        int gradientAngle,
+        string gradientStyle,
+        string? accentColor)
     {
         _theme = theme;
         _fontUri = fontUri;
@@ -150,7 +186,19 @@ public sealed partial class SettingsPage : UserControl
         _transparency = transparency;
         _solidColor = solidColor;
         _gradientColors = NormalizeGradientColors(gradientColors);
-        _saveAppearance?.Invoke(_theme, _fontUri, _material, _transparency, _solidColor, (string[])_gradientColors.Clone());
+        _gradientAngle = gradientAngle;
+        _gradientStyle = gradientStyle;
+        _accentColor = accentColor;
+        _saveAppearance?.Invoke(
+            _theme,
+            _fontUri,
+            _material,
+            _transparency,
+            _solidColor,
+            (string[])_gradientColors.Clone(),
+            _gradientAngle,
+            _gradientStyle,
+            _accentColor);
     }
 
     private static string[] DefaultGradientColors() => new[] { "#141820", "#1C2838", "#17394A", "#1A202B" };

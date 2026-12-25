@@ -32,6 +32,66 @@ namespace App1;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly string[] AccentResourceKeys =
+    {
+        "SystemAccentColor",
+        "SystemAccentColorLight1",
+        "SystemAccentColorLight2",
+        "SystemAccentColorLight3",
+        "SystemAccentColorDark1",
+        "SystemAccentColorDark2",
+        "SystemAccentColorDark3",
+        "SystemControlForegroundAccentBrush",
+        "SystemControlBackgroundAccentBrush",
+        "SystemControlHighlightAccentBrush",
+        "SystemControlHighlightAltAccentBrush",
+        "SystemControlDisabledAccentBrush",
+        "AccentFillColorSelectedTextBackgroundBrush",
+        "AccentFillColorDefaultBrush",
+        "AccentFillColorSecondaryBrush",
+        "AccentFillColorTertiaryBrush",
+        "AccentFillColorDisabledBrush",
+        "AccentTextFillColorPrimaryBrush",
+        "AccentTextFillColorSecondaryBrush",
+        "AccentTextFillColorTertiaryBrush",
+        "AccentTextFillColorDisabledBrush",
+        "TextOnAccentFillColorSelectedTextBrush",
+        "TextOnAccentFillColorPrimaryBrush",
+        "TextOnAccentFillColorSecondaryBrush",
+        "TextOnAccentFillColorDisabledBrush",
+        "AccentButtonBackground",
+        "AccentButtonBackgroundPointerOver",
+        "AccentButtonBackgroundPressed",
+        "AccentButtonBackgroundDisabled",
+        "AccentButtonForeground",
+        "AccentButtonForegroundPointerOver",
+        "AccentButtonForegroundPressed",
+        "AccentButtonForegroundDisabled",
+        "SliderThumbBackground",
+        "SliderThumbBackgroundPointerOver",
+        "SliderThumbBackgroundPressed",
+        "SliderThumbBackgroundDisabled",
+        "SliderTrackValueFill",
+        "SliderTrackValueFillPointerOver",
+        "SliderTrackValueFillPressed",
+        "SliderTrackValueFillDisabled",
+        "NavigationViewSelectionIndicatorForeground",
+        "NavigationViewSelectionIndicatorForegroundPointerOver",
+        "NavigationViewSelectionIndicatorForegroundPressed",
+        "ProgressBarForeground",
+        "ProgressRingForegroundThemeBrush",
+        "HyperlinkButtonForeground",
+        "HyperlinkForeground",
+        "InfoBadgeBackground",
+        "SelectorBarItemPillFill",
+        "TreeViewItemSelectionIndicatorForeground",
+        "TreeViewItemSelectionIndicatorForegroundPointerOver",
+        "TreeViewItemSelectionIndicatorForegroundPressed",
+        "ToggleButtonBackgroundChecked",
+        "ToggleSwitchFillOn",
+        "ToggleSwitchStrokeOn"
+    };
+
   
     private const string GitHubOAuthClientId = "Iv23liBQdkzOfKX8xxAa";
     private const string GitHubApiUserAgent = "BlitzX-Hub/1.0";
@@ -99,6 +159,9 @@ public sealed partial class MainWindow : Window
             _config.MaterialTransparency,
             _config.SolidColor,
             NormalizeGradientColors(_config.GradientColors),
+            _config.GradientAngle,
+            _config.GradientStyle,
+            _config.AccentColor,
             AppWindow.Id,
             SaveAppearanceSettings,
             _config.InstallRootPath ?? ResolveDefaultInstallRoot(),
@@ -1560,7 +1623,16 @@ public sealed partial class MainWindow : Window
 
     #region Appearance settings
 
-    private void SaveAppearanceSettings(string theme, string? fontUri, string material, double transparency, string solidColor, string[] gradientColors)
+    private void SaveAppearanceSettings(
+        string theme,
+        string? fontUri,
+        string material,
+        double transparency,
+        string solidColor,
+        string[] gradientColors,
+        int gradientAngle,
+        string gradientStyle,
+        string? accentColor)
     {
         _config.AppearanceTheme = theme;
         _config.CustomFontUri = fontUri;
@@ -1568,6 +1640,9 @@ public sealed partial class MainWindow : Window
         _config.MaterialTransparency = Math.Clamp(transparency, 0, 100);
         _config.SolidColor = solidColor;
         _config.GradientColors = NormalizeGradientColors(gradientColors).ToList();
+        _config.GradientAngle = Math.Clamp(gradientAngle, 0, 360);
+        _config.GradientStyle = gradientStyle == "Radial" ? "Radial" : "Linear";
+        _config.AccentColor = NormalizeOptionalColor(accentColor);
         SaveLauncherConfig();
         ApplySavedAppearance();
     }
@@ -1581,6 +1656,8 @@ public sealed partial class MainWindow : Window
             _ => ElementTheme.Default
         };
 
+        ApplyAccentResources();
+
         if (_config.BackdropMaterial == "Solid color")
         {
             SystemBackdrop = null;
@@ -1590,20 +1667,44 @@ public sealed partial class MainWindow : Window
         {
             SystemBackdrop = null;
             string[] colors = NormalizeGradientColors(_config.GradientColors);
-            var gradientBrush = new LinearGradientBrush
+            if (_config.GradientStyle == "Radial")
             {
-                StartPoint = new Windows.Foundation.Point(0, 0),
-                EndPoint = new Windows.Foundation.Point(1, 1)
-            };
-            for (int i = 0; i < colors.Length; i++)
-            {
-                gradientBrush.GradientStops.Add(new GradientStop
+                var gradientBrush = new RadialGradientBrush
                 {
-                    Color = ParseSolidColor(colors[i]),
-                    Offset = i / 3.0
-                });
+                    MappingMode = BrushMappingMode.RelativeToBoundingBox,
+                    Center = new Windows.Foundation.Point(0.5, 0.5),
+                    GradientOrigin = new Windows.Foundation.Point(0.5, 0.5),
+                    RadiusX = 0.75,
+                    RadiusY = 0.75
+                };
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    gradientBrush.GradientStops.Add(new GradientStop
+                    {
+                        Color = ParseSolidColor(colors[i]),
+                        Offset = i / 3.0
+                    });
+                }
+                RootGrid.Background = gradientBrush;
             }
-            RootGrid.Background = gradientBrush;
+            else
+            {
+                (Windows.Foundation.Point startPoint, Windows.Foundation.Point endPoint) = GetGradientEndpoints(_config.GradientAngle);
+                var gradientBrush = new LinearGradientBrush
+                {
+                    StartPoint = startPoint,
+                    EndPoint = endPoint
+                };
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    gradientBrush.GradientStops.Add(new GradientStop
+                    {
+                        Color = ParseSolidColor(colors[i]),
+                        Offset = i / 3.0
+                    });
+                }
+                RootGrid.Background = gradientBrush;
+            }
         }
         else
         {
@@ -1664,6 +1765,146 @@ public sealed partial class MainWindow : Window
         }
 
         return Color.FromArgb(255, 32, 33, 36);
+    }
+
+    private static (Windows.Foundation.Point Start, Windows.Foundation.Point End) GetGradientEndpoints(int angle)
+    {
+        double radians = Math.Clamp(angle, 0, 360) * Math.PI / 180;
+        double directionX = Math.Cos(radians);
+        double directionY = Math.Sin(radians);
+        double scale = 0.5 / Math.Max(Math.Abs(directionX), Math.Abs(directionY));
+        return (
+            new Windows.Foundation.Point(0.5 - (directionX * scale), 0.5 - (directionY * scale)),
+            new Windows.Foundation.Point(0.5 + (directionX * scale), 0.5 + (directionY * scale)));
+    }
+
+    private static string? NormalizeOptionalColor(string? color)
+    {
+        if (color is { Length: 7 } && color[0] == '#' &&
+            byte.TryParse(color.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) &&
+            byte.TryParse(color.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) &&
+            byte.TryParse(color.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+        {
+            return color.ToUpperInvariant();
+        }
+        return null;
+    }
+
+    private void ApplyAccentResources()
+    {
+        ResourceDictionary resources = Application.Current.Resources;
+        if (_config.AccentColor is null)
+        {
+            foreach (string key in AccentResourceKeys)
+            {
+                resources.Remove(key);
+            }
+            return;
+        }
+
+        Color accent = ParseSolidColor(_config.AccentColor);
+        Color hoverTarget = RootGrid.ActualTheme == ElementTheme.Dark
+            ? Color.FromArgb(255, 255, 255, 255)
+            : Color.FromArgb(255, 0, 0, 0);
+        Color pointerOver = MixColor(accent, hoverTarget, 0.12);
+        Color pressed = MixColor(accent, hoverTarget, 0.22);
+        Color onAccent = GetContrastingTextColor(accent);
+        var defaultBrush = new SolidColorBrush(accent);
+        var pointerOverBrush = new SolidColorBrush(pointerOver);
+        var pressedBrush = new SolidColorBrush(pressed);
+        var disabledBrush = new SolidColorBrush(Color.FromArgb(112, accent.R, accent.G, accent.B));
+        var onAccentBrush = new SolidColorBrush(onAccent);
+        var disabledTextBrush = new SolidColorBrush(Color.FromArgb(160, onAccent.R, onAccent.G, onAccent.B));
+
+        foreach (string key in new[]
+        {
+            "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2", "SystemAccentColorLight3",
+            "SystemAccentColorDark1", "SystemAccentColorDark2", "SystemAccentColorDark3"
+        })
+        {
+            resources[key] = accent;
+        }
+
+        resources["SystemControlForegroundAccentBrush"] = defaultBrush;
+        resources["SystemControlBackgroundAccentBrush"] = defaultBrush;
+        resources["SystemControlHighlightAccentBrush"] = defaultBrush;
+        resources["SystemControlHighlightAltAccentBrush"] = defaultBrush;
+        resources["SystemControlDisabledAccentBrush"] = disabledBrush;
+        resources["AccentFillColorSelectedTextBackgroundBrush"] = defaultBrush;
+        resources["AccentFillColorDefaultBrush"] = defaultBrush;
+        resources["AccentFillColorSecondaryBrush"] = pointerOverBrush;
+        resources["AccentFillColorTertiaryBrush"] = pressedBrush;
+        resources["AccentFillColorDisabledBrush"] = disabledBrush;
+        resources["AccentTextFillColorPrimaryBrush"] = defaultBrush;
+        resources["AccentTextFillColorSecondaryBrush"] = defaultBrush;
+        resources["AccentTextFillColorTertiaryBrush"] = defaultBrush;
+        resources["AccentTextFillColorDisabledBrush"] = disabledBrush;
+        resources["TextOnAccentFillColorSelectedTextBrush"] = onAccentBrush;
+        resources["TextOnAccentFillColorPrimaryBrush"] = onAccentBrush;
+        resources["TextOnAccentFillColorSecondaryBrush"] = onAccentBrush;
+        resources["TextOnAccentFillColorDisabledBrush"] = disabledTextBrush;
+        resources["AccentButtonBackground"] = defaultBrush;
+        resources["AccentButtonBackgroundPointerOver"] = pointerOverBrush;
+        resources["AccentButtonBackgroundPressed"] = pressedBrush;
+        resources["AccentButtonBackgroundDisabled"] = disabledBrush;
+        resources["AccentButtonForeground"] = onAccentBrush;
+        resources["AccentButtonForegroundPointerOver"] = onAccentBrush;
+        resources["AccentButtonForegroundPressed"] = onAccentBrush;
+        resources["AccentButtonForegroundDisabled"] = disabledTextBrush;
+
+        foreach (string key in new[]
+        {
+            "SliderThumbBackground", "SliderTrackValueFill", "NavigationViewSelectionIndicatorForeground",
+            "ProgressBarForeground", "ProgressRingForegroundThemeBrush", "HyperlinkButtonForeground",
+            "HyperlinkForeground", "InfoBadgeBackground", "SelectorBarItemPillFill",
+            "TreeViewItemSelectionIndicatorForeground", "ToggleButtonBackgroundChecked",
+            "ToggleSwitchFillOn", "ToggleSwitchStrokeOn"
+        })
+        {
+            resources[key] = defaultBrush;
+        }
+        foreach (string key in new[]
+        {
+            "SliderThumbBackgroundPointerOver", "SliderTrackValueFillPointerOver",
+            "NavigationViewSelectionIndicatorForegroundPointerOver"
+        })
+        {
+            resources[key] = pointerOverBrush;
+        }
+        foreach (string key in new[]
+        {
+            "SliderThumbBackgroundPressed", "SliderTrackValueFillPressed",
+            "NavigationViewSelectionIndicatorForegroundPressed"
+        })
+        {
+            resources[key] = pressedBrush;
+        }
+        foreach (string key in new[] { "SliderThumbBackgroundDisabled", "SliderTrackValueFillDisabled" })
+        {
+            resources[key] = disabledBrush;
+        }
+    }
+
+    private static Color MixColor(Color color, Color target, double amount)
+    {
+        byte red = (byte)Math.Round(color.R + ((target.R - color.R) * amount));
+        byte green = (byte)Math.Round(color.G + ((target.G - color.G) * amount));
+        byte blue = (byte)Math.Round(color.B + ((target.B - color.B) * amount));
+        return Color.FromArgb(255, red, green, blue);
+    }
+
+    private static Color GetContrastingTextColor(Color background)
+    {
+        static double ToLinear(byte channel)
+        {
+            double value = channel / 255.0;
+            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+        }
+
+        double luminance = (0.2126 * ToLinear(background.R)) + (0.7152 * ToLinear(background.G)) + (0.0722 * ToLinear(background.B));
+        return luminance > 0.179
+            ? Color.FromArgb(255, 0, 0, 0)
+            : Color.FromArgb(255, 255, 255, 255);
     }
 
     private static string[] NormalizeGradientColors(IReadOnlyList<string>? colors)
@@ -2426,6 +2667,9 @@ public sealed partial class MainWindow : Window
         _config.MaterialTransparency = 100;
         _config.SolidColor = "#202124";
         _config.GradientColors = new List<string> { "#141820", "#1C2838", "#17394A", "#1A202B" };
+        _config.GradientAngle = 45;
+        _config.GradientStyle = "Linear";
+        _config.AccentColor = null;
         _config.UpdateChannel = "Stable";
         _config.CustomFontUri = null;
         _config.IgnoredInstallPaths = new List<string>();
@@ -2623,6 +2867,9 @@ public sealed partial class MainWindow : Window
         public double MaterialTransparency { get; set; } = 100;
         public string SolidColor { get; set; } = "#202124";
         public List<string> GradientColors { get; set; } = new() { "#141820", "#1C2838", "#17394A", "#1A202B" };
+        public int GradientAngle { get; set; } = 45;
+        public string GradientStyle { get; set; } = "Linear";
+        public string? AccentColor { get; set; }
         public string UpdateChannel { get; set; } = "Stable";
         public string? CustomFontUri { get; set; }
         public List<string> IgnoredInstallPaths { get; set; } = new();
