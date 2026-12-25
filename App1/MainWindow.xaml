@@ -613,7 +613,8 @@
                                    VerticalAlignment="Center" />
 
                         <Grid Grid.Row="2" Margin="34,0,34,24">
-                            <ListView x:Name="NewsListView"
+                            <Grid x:Name="NewsListPanel">
+                                <ListView x:Name="NewsListView"
                                       Background="Transparent"
                                       BorderThickness="0"
                                       SelectionMode="None"
@@ -692,6 +693,7 @@
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            HorizontalAlignment="Center" />
                             </StackPanel>
+                            </Grid>
 
                             <ScrollViewer x:Name="NewsArticlePanel"
                                           Visibility="Collapsed"

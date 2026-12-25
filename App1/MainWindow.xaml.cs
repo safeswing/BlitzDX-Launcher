@@ -243,6 +243,7 @@ public sealed partial class MainWindow : Window
         SettingsView.Visibility = Visibility.Collapsed;
         ReleaseBrowser.Visibility = Visibility.Collapsed;
         NewsView.Visibility = Visibility.Visible;
+        NewsListPanel.Visibility = Visibility.Visible;
         NewsArticlePanel.Visibility = Visibility.Collapsed;
         FadeIn(NewsView);
 
@@ -912,6 +913,7 @@ public sealed partial class MainWindow : Window
     private async Task LoadNewsAsync(bool forceRefresh)
     {
         NewsStatusText.Text = "Loading news...";
+        NewsListPanel.Visibility = Visibility.Visible;
         NewsListView.Visibility = Visibility.Visible;
         NewsEmptyPanel.Visibility = Visibility.Collapsed;
         NewsArticlePanel.Visibility = Visibility.Collapsed;
@@ -958,8 +960,7 @@ public sealed partial class MainWindow : Window
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
-        NewsListView.Visibility = Visibility.Collapsed;
-        NewsEmptyPanel.Visibility = Visibility.Collapsed;
+        NewsListPanel.Visibility = Visibility.Collapsed;
         NewsArticlePanel.Visibility = Visibility.Visible;
         NewsArticlePanel.ChangeView(null, 0, null);
         FadeIn(NewsArticlePanel);
@@ -968,6 +969,7 @@ public sealed partial class MainWindow : Window
     private void BackToNewsButton_Click(object sender, RoutedEventArgs e)
     {
         NewsArticlePanel.Visibility = Visibility.Collapsed;
+        NewsListPanel.Visibility = Visibility.Visible;
         NewsListView.Visibility = _visibleNews.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         NewsEmptyPanel.Visibility = _visibleNews.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
