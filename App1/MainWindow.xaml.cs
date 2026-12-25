@@ -39,12 +39,15 @@ public sealed partial class MainWindow : Window
     private readonly GitHubNewsService _newsService = new();
     private readonly ObservableCollection<GitHubRelease> _visibleReleases = new();
     private readonly ObservableCollection<GitHubNewsItem> _visibleNews = new();
+    private readonly HashSet<string> _selectedNewsTags = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<BlitzDXInstallation> _detectedInstallations = new();
     private readonly LauncherConfig _config = LoadLauncherConfig();
 
     private IReadOnlyList<GitHubRelease> _allReleases = Array.Empty<GitHubRelease>();
+    private IReadOnlyList<GitHubNewsItem> _allNewsItems = Array.Empty<GitHubNewsItem>();
     private BlitzDXInstallation? _selectedInstallation;
     private ReleaseFilter _currentFilter = ReleaseFilter.All;
+    private bool _newsOldestFirst;
     private GitHubProfile? _githubProfile;
     private Flyout? _accountFlyout;
     private CancellationTokenSource? _deviceFlowCancellation;
@@ -249,9 +252,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            NewsStatusText.Text = $"{_visibleNews.Count} news item{(_visibleNews.Count == 1 ? string.Empty : "s")}";
-            NewsListView.Visibility = Visibility.Visible;
-            NewsEmptyPanel.Visibility = Visibility.Collapsed;
+            ApplyNewsFilters();
         }
     }
 
@@ -918,16 +919,8 @@ public sealed partial class MainWindow : Window
         try
         {
             IReadOnlyList<GitHubNewsItem> items = await _newsService.GetNewsAsync(forceRefresh);
-            _visibleNews.Clear();
-            foreach (GitHubNewsItem item in items)
-            {
-                _visibleNews.Add(item);
-            }
-
-            NewsStatusText.Text = $"{items.Count} news item{(items.Count == 1 ? string.Empty : "s")}";
-            NewsListView.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            NewsEmptyPanel.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            NewsEmptyText.Text = "No news is available.";
+            _allNewsItems = items;
+            ApplyNewsFilters();
         }
         catch (Exception ex)
         {
@@ -953,6 +946,8 @@ public sealed partial class MainWindow : Window
 
         NewsArticleTitleText.Text = item.Title ?? string.Empty;
         NewsArticleTitleText.Visibility = item.TitleVisibility;
+        NewsArticleModifiedText.Text = item.ModifiedLabel;
+        NewsArticleModifiedText.Visibility = item.ModifiedVisibility;
         NewsArticleDescriptionText.Text = item.Description ?? string.Empty;
         NewsArticleDescriptionText.Visibility = item.DescriptionVisibility;
         NewsArticleTagsItemsControl.ItemsSource = item.Tags;
@@ -977,9 +972,90 @@ public sealed partial class MainWindow : Window
         NewsEmptyPanel.Visibility = _visibleNews.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ApplyNewsFilters()
+    {
+        IEnumerable<GitHubNewsItem> filtered = _allNewsItems;
+        if (_selectedNewsTags.Count > 0)
+        {
+            filtered = filtered.Where(item => item.Tags.Any(_selectedNewsTags.Contains));
+        }
+
+        IOrderedEnumerable<GitHubNewsItem> sorted = _newsOldestFirst
+            ? filtered.OrderBy(item => item.LastModifiedUtc)
+            : filtered.OrderByDescending(item => item.LastModifiedUtc);
+
+        _visibleNews.Clear();
+        foreach (GitHubNewsItem item in sorted)
+        {
+            _visibleNews.Add(item);
+        }
+
+        NewsStatusText.Text = _selectedNewsTags.Count == 0
+            ? $"{_visibleNews.Count} news item{(_visibleNews.Count == 1 ? string.Empty : "s")}"
+            : $"{_visibleNews.Count} matching news item{(_visibleNews.Count == 1 ? string.Empty : "s")}";
+        NewsListView.Visibility = _visibleNews.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        NewsEmptyPanel.Visibility = _visibleNews.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NewsEmptyText.Text = _allNewsItems.Count == 0
+            ? "No news is available."
+            : "No news matches these tags.";
+    }
+
+    private void NewsSortMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleMenuFlyoutItem { Tag: string sortTag })
+        {
+            return;
+        }
+
+        _newsOldestFirst = string.Equals(sortTag, "Oldest", StringComparison.Ordinal);
+        LatestNewsSortItem.IsChecked = !_newsOldestFirst;
+        OldestNewsSortItem.IsChecked = _newsOldestFirst;
+        NewsSortButtonText.Text = _newsOldestFirst ? "Oldest" : "Latest";
+        ApplyNewsFilters();
+    }
+
+    private void NewsTagCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: string tag } checkBox)
+        {
+            return;
+        }
+
+        if (checkBox.IsChecked == true)
+        {
+            _selectedNewsTags.Add(tag);
+        }
+        else
+        {
+            _selectedNewsTags.Remove(tag);
+        }
+
+        UpdateNewsTagButtonText();
+        ApplyNewsFilters();
+    }
+
+    private void ClearNewsTagFiltersButton_Click(object sender, RoutedEventArgs e)
+    {
+        _selectedNewsTags.Clear();
+        foreach (CheckBox checkBox in NewsTagFilterList.Children.OfType<CheckBox>())
+        {
+            checkBox.IsChecked = false;
+        }
+
+        UpdateNewsTagButtonText();
+        ApplyNewsFilters();
+    }
+
+    private void UpdateNewsTagButtonText()
+    {
+        NewsTagsButtonText.Text = _selectedNewsTags.Count == 0
+            ? "Tags"
+            : $"Tags ({_selectedNewsTags.Count})";
+    }
+
     private void ReleaseFilterButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton button || button.Tag is not string filterTag)
+        if (sender is not ToggleMenuFlyoutItem button || button.Tag is not string filterTag)
         {
             return;
         }
@@ -1001,6 +1077,13 @@ public sealed partial class MainWindow : Window
         StableFilterButton.IsChecked = _currentFilter == ReleaseFilter.Stable;
         BetaFilterButton.IsChecked = _currentFilter == ReleaseFilter.Beta;
         AlphaFilterButton.IsChecked = _currentFilter == ReleaseFilter.Alpha;
+        ReleaseFilterButtonText.Text = _currentFilter switch
+        {
+            ReleaseFilter.Stable => "Filter: Stable releases",
+            ReleaseFilter.Beta => "Filter: Beta",
+            ReleaseFilter.Alpha => "Filter: Alpha",
+            _ => "Filter: All releases"
+        };
     }
 
     private async void RefreshReleasesButton_Click(object sender, RoutedEventArgs e)
