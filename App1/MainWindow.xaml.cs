@@ -75,6 +75,12 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
+        Version? appVersion = typeof(App).Assembly.GetName().Version;
+        if (appVersion is not null)
+        {
+            AppVersionText.Text = $"v{appVersion.Major}.{appVersion.Minor:00}";
+        }
+
         Title = "BlitzX Hub";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);

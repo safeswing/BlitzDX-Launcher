@@ -69,44 +69,51 @@
 
             <NavigationView.PaneFooter>
                 <Border Padding="10,8,10,12">
-                    <Button x:Name="AccountButton"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Padding="8,9"
-                            Click="AccountButton_Click">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <PersonPicture x:Name="AccountAvatar"
-                                           Width="38"
-                                           Height="38"
-                                           DisplayName="Not signed in"
-                                           Initials="?" />
-                            <StackPanel Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Spacing="1">
-                                <TextBlock x:Name="AccountDisplayName"
-                                           Text="Sign in"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                <TextBlock x:Name="AccountSubText"
-                                           Text="GitHub account"
-                                           FontSize="11"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <FontIcon Grid.Column="2"
-                                      Glyph="&#xE70D;"
-                                      FontSize="12"
-                                      VerticalAlignment="Center"
-                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Grid>
-                    </Button>
+                    <StackPanel Spacing="2">
+                        <Button x:Name="AccountButton"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="8,9"
+                                Click="AccountButton_Click">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <PersonPicture x:Name="AccountAvatar"
+                                               Width="38"
+                                               Height="38"
+                                               DisplayName="Not signed in"
+                                               Initials="?" />
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Spacing="1">
+                                    <TextBlock x:Name="AccountDisplayName"
+                                               Text="Sign in"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock x:Name="AccountSubText"
+                                               Text="GitHub account"
+                                               FontSize="11"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <FontIcon Grid.Column="2"
+                                          Glyph="&#xE70D;"
+                                          FontSize="12"
+                                          VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </Button>
+                        <TextBlock x:Name="AppVersionText"
+                                   Text="v26.11"
+                                   Margin="56,0,8,0"
+                                   FontSize="10"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
                 </Border>
             </NavigationView.PaneFooter>
 
