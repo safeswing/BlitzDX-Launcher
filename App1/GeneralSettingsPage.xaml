@@ -50,6 +50,22 @@
                     <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                     <StackPanel Spacing="8">
+                        <TextBlock Text="Download controls (Pro)" FontSize="15" FontWeight="SemiBold" />
+                        <CheckBox Content="Smart downloads" IsEnabled="False" />
+                        <CheckBox Content="Accelerated downloads" IsEnabled="False" />
+                        <TextBlock Text="Bandwidth limit" FontSize="12" />
+                        <ComboBox Width="220" HorizontalAlignment="Left" IsEnabled="False" SelectedIndex="0">
+                            <ComboBoxItem Content="Unlimited" />
+                            <ComboBoxItem Content="1 MB/s" />
+                            <ComboBoxItem Content="5 MB/s" />
+                            <ComboBoxItem Content="10 MB/s" />
+                        </ComboBox>
+                        <TextBlock Text="Available with BlitzX Hub Pro." FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                    <StackPanel Spacing="8">
                         <TextBlock Text="Update channel"
                                    FontSize="15"
                                    FontWeight="SemiBold"

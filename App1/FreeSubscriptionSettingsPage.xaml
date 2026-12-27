@@ -60,6 +60,28 @@
                 </StackPanel>
             </Border>
 
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="18">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="BlitzDX Pro"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Text="Pro includes custom fonts, materials, gradients, accent colors, Smart Downloads, accelerated downloads, and bandwidth controls—and bunch more."
+                               TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Price: Promotion"
+                               FontWeight="SemiBold"
+                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    <Button Content="Read Requirements"
+                            HorizontalAlignment="Left"
+                            Click="ReadRequirementsButton_Click" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="You can share the 24 digit account ID shown beneath your signed-in GitHub username with the owner to request a Pro subscription."
                        FontSize="12"
                        TextWrapping="Wrap"

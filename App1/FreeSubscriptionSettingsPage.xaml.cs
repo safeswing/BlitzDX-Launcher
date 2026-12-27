@@ -45,6 +45,39 @@ public sealed partial class FreeSubscriptionSettingsPage : UserControl
         await LoadLatestProReleaseAsync(forceRefresh: true);
     }
 
+    private async void ReadRequirementsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var content = new StackPanel { Spacing = 12, MaxWidth = 560 };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Social media posts must have at least 500 followers or subscribers, at least 25,000 views, and about 3–4% engagement. For other platforms, the view requirements below apply.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "Promotion term by views:\n25,000 views — 1 month\n31,250 views (+25%) — 3 months\n36,250 views (+45%) — 6 months\n43,750 views (+75%) — 1 year",
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "Contact one of these accounts after meeting the requirements. Double-check the username and share a link to your post. Review and a reply or license code can take 1 to 4 weeks, so please be patient.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock { Text = "TikTok: @safeswing5", TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = "Telegram: @Safeswing4", TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = "Discord Server: (link to be added)", TextWrapping = TextWrapping.Wrap });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Requirements Promotion Pro",
+            Content = new ScrollViewer { Content = content, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            PrimaryButtonText = "Close",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+        await dialog.ShowAsync();
+    }
+
     private async Task LoadLatestProReleaseAsync(bool forceRefresh = false)
     {
         if (_loadingRelease)
