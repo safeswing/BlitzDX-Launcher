@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -18,26 +19,22 @@ public sealed partial class FreeSubscriptionSettingsPage : UserControl
 
     private string? _assetUrl;
     private string? _assetName;
+    private long _assetSize;
     private string? _downloadedPath;
-    private CancellationTokenSource? _downloadCancellation;
     private bool _loadingRelease;
+
+    public event Action<FreeSubscriptionSettingsPage, string, string, long>? DownloadRequested;
 
     public FreeSubscriptionSettingsPage()
     {
         InitializeComponent();
         Loaded += FreeSubscriptionSettingsPage_Loaded;
-        Unloaded += FreeSubscriptionSettingsPage_Unloaded;
     }
 
     private void FreeSubscriptionSettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= FreeSubscriptionSettingsPage_Loaded;
         _ = LoadLatestProReleaseAsync();
-    }
-
-    private void FreeSubscriptionSettingsPage_Unloaded(object sender, RoutedEventArgs e)
-    {
-        _downloadCancellation?.Cancel();
     }
 
     private async void CheckProReleaseButton_Click(object sender, RoutedEventArgs e)
@@ -103,6 +100,7 @@ public sealed partial class FreeSubscriptionSettingsPage : UserControl
             {
                 _assetUrl = null;
                 _assetName = null;
+                _assetSize = 0;
                 ProReleaseStatusText.Text = "No Pro release has been published yet.";
                 return;
             }
@@ -120,24 +118,35 @@ public sealed partial class FreeSubscriptionSettingsPage : UserControl
 
             _assetUrl = null;
             _assetName = null;
+            _assetSize = 0;
             if (release.TryGetProperty("assets", out JsonElement assets) && assets.ValueKind == JsonValueKind.Array)
             {
+                var choices = new System.Collections.Generic.List<(string Name, string Url, long Size)>();
                 foreach (JsonElement asset in assets.EnumerateArray())
                 {
                     string name = GetString(asset, "name");
                     string url = GetString(asset, "browser_download_url");
-                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                    if (ReleaseAssetFiles.IsSupported(name) &&
                         Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps)
                     {
-                        _assetName = name;
-                        _assetUrl = url;
-                        break;
+                        long size = asset.TryGetProperty("size", out JsonElement sizeElement) && sizeElement.TryGetInt64(out long parsedSize)
+                            ? parsedSize
+                            : 0;
+                        choices.Add((name, url, size));
                     }
+                }
+
+                if (choices.Count > 0)
+                {
+                    var preferred = choices.OrderBy(choice => ReleaseAssetFiles.Preference(choice.Name)).First();
+                    _assetName = preferred.Name;
+                    _assetUrl = preferred.Url;
+                    _assetSize = preferred.Size;
                 }
             }
 
             ProReleaseStatusText.Text = _assetUrl is null
-                ? $"{releaseName} is published, but it doesn't include a downloadable .exe yet."
+                ? $"{releaseName} is published, but it has no supported .7z, .zip, .tar, or .exe asset."
                 : $"{releaseName} · {_assetName}";
             DownloadProButton.IsEnabled = _assetUrl is not null;
         }
@@ -152,88 +161,34 @@ public sealed partial class FreeSubscriptionSettingsPage : UserControl
         }
     }
 
-    private async void DownloadProButton_Click(object sender, RoutedEventArgs e)
+    private void DownloadProButton_Click(object sender, RoutedEventArgs e)
     {
         if (_assetUrl is null || _assetName is null)
         {
             return;
         }
 
-        _downloadCancellation?.Dispose();
-        _downloadCancellation = new CancellationTokenSource();
         DownloadProButton.IsEnabled = false;
         CheckProReleaseButton.IsEnabled = false;
-        CancelProDownloadButton.Visibility = Visibility.Visible;
-        ProReleaseProgressBar.Value = 0;
-        ProReleaseProgressBar.Visibility = Visibility.Visible;
-        try
-        {
-            string downloadsDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "BlitzX Hub Pro");
-            Directory.CreateDirectory(downloadsDirectory);
-            string safeName = Path.GetFileName(_assetName);
-            string destinationPath = Path.Combine(downloadsDirectory, safeName);
-            string temporaryPath = destinationPath + ".partial";
-
-            using HttpResponseMessage response = await Http.GetAsync(
-                _assetUrl,
-                HttpCompletionOption.ResponseHeadersRead,
-                _downloadCancellation.Token);
-            response.EnsureSuccessStatusCode();
-            long? totalBytes = response.Content.Headers.ContentLength;
-            await using Stream input = await response.Content.ReadAsStreamAsync(_downloadCancellation.Token);
-            await using var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true);
-            byte[] buffer = new byte[131072];
-            long receivedBytes = 0;
-            while (true)
-            {
-                int count = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), _downloadCancellation.Token);
-                if (count == 0)
-                {
-                    break;
-                }
-
-                await output.WriteAsync(buffer.AsMemory(0, count), _downloadCancellation.Token);
-                receivedBytes += count;
-                if (totalBytes is long total && total > 0)
-                {
-                    ProReleaseProgressBar.Value = Math.Clamp(receivedBytes * 100d / total, 0, 100);
-                    ProReleaseStatusText.Text = $"Downloaded {receivedBytes / (1024d * 1024d):0.0} MB of {total / (1024d * 1024d):0.0} MB";
-                }
-                else
-                {
-                    ProReleaseStatusText.Text = $"Downloaded {receivedBytes / (1024d * 1024d):0.0} MB";
-                }
-            }
-
-            await output.FlushAsync(_downloadCancellation.Token);
-            File.Move(temporaryPath, destinationPath, overwrite: true);
-            _downloadedPath = destinationPath;
-            ProReleaseProgressBar.Value = 100;
-            ProReleaseStatusText.Text = $"Pro is downloaded to {destinationPath}";
-            LaunchProButton.Visibility = Visibility.Visible;
-        }
-        catch (OperationCanceledException)
-        {
-            ProReleaseStatusText.Text = "Pro download canceled.";
-        }
-        catch (Exception ex)
-        {
-            ProReleaseStatusText.Text = $"Pro download failed: {ex.Message}";
-        }
-        finally
-        {
-            CancelProDownloadButton.Visibility = Visibility.Collapsed;
-            CheckProReleaseButton.IsEnabled = true;
-            DownloadProButton.IsEnabled = _assetUrl is not null;
-            _downloadCancellation?.Dispose();
-            _downloadCancellation = null;
-        }
+        LaunchProButton.Visibility = Visibility.Collapsed;
+        ProReleaseStatusText.Text = "Added to Download Manager.";
+        DownloadRequested?.Invoke(this, _assetUrl, _assetName, _assetSize);
     }
 
-    private void CancelProDownloadButton_Click(object sender, RoutedEventArgs e)
+    public void SetQueuedDownloadCompleted(string downloadedPath)
     {
-        _downloadCancellation?.Cancel();
+        _downloadedPath = downloadedPath;
+        ProReleaseStatusText.Text = "Pro is ready to open.";
+        LaunchProButton.Visibility = Visibility.Visible;
+        DownloadProButton.IsEnabled = _assetUrl is not null;
+        CheckProReleaseButton.IsEnabled = true;
+    }
+
+    public void SetQueuedDownloadFailed(string message)
+    {
+        ProReleaseStatusText.Text = message;
+        DownloadProButton.IsEnabled = _assetUrl is not null;
+        CheckProReleaseButton.IsEnabled = true;
     }
 
     private void LaunchProButton_Click(object sender, RoutedEventArgs e)

@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Globalization;
 using System.Net.Http;
@@ -179,6 +178,7 @@ public sealed partial class MainWindow : Window
             DeleteLauncherData);
         SettingsPageControl.BackRequested += SettingsPageControl_BackRequested;
         SettingsPageControl.ContentViewChanged += (_, _) => ApplySavedAppearance();
+        SettingsPageControl.ProDownloadRequested += QueueProDownload;
         ApplySavedAppearance();
 
         RestoreCachedGitHubProfile();
@@ -1316,6 +1316,42 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void QueueProDownload(
+        FreeSubscriptionSettingsPage page,
+        string downloadUrl,
+        string assetName,
+        long assetSize)
+    {
+        var asset = new GitHubReleaseAsset
+        {
+            Name = assetName,
+            BrowserDownloadUrl = downloadUrl,
+            Size = assetSize
+        };
+        var release = new GitHubRelease
+        {
+            Name = "BlitzX Hub Pro",
+            TagName = "pro-latest",
+            Assets = new List<GitHubReleaseAsset> { asset }
+        };
+        string destinationPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Downloads", "BlitzX Hub Pro", Path.GetFileNameWithoutExtension(assetName));
+        _pendingTransfers.Add(new QueuedTransfer(
+            release,
+            destinationPath,
+            isUpgrade: false,
+            assetName,
+            assetSize,
+            isProDownload: true,
+            proPage: page));
+        RefreshTransferQueueUi();
+        if (!_transferRunning)
+        {
+            await ProcessTransferQueueAsync();
+        }
+    }
+
     private async Task ProcessTransferQueueAsync()
     {
         if (_transferRunning)
@@ -1397,6 +1433,57 @@ public sealed partial class MainWindow : Window
                 progress,
                 _transferCancellation.Token);
 
+            if (transfer.IsProDownload)
+            {
+                string launchPath;
+                if (ReleaseAssetFiles.IsExecutable(asset.Name))
+                {
+                    launchPath = archivePath;
+                }
+                else
+                {
+                    await Task.Run(() =>
+                    {
+                        Directory.CreateDirectory(targetPath);
+                        ExtractReleaseArchive(archivePath, targetPath);
+                    });
+                    launchPath = Directory.GetFiles(targetPath, "*.exe", SearchOption.AllDirectories)
+                        .OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
+                        .FirstOrDefault()
+                        ?? throw new InvalidDataException("The Pro archive doesn't contain an executable.");
+                }
+
+                transfer.ProPage?.SetQueuedDownloadCompleted(launchPath);
+                TransferTitleText.Text = "Pro download complete";
+                TransferDetailText.Text = $"Ready to open: {Path.GetFileName(launchPath)}";
+                TransferProgressBar.Value = 100;
+                TransferPercentText.Text = "100%";
+                TransferEtaText.Text = "ETA: Complete";
+                TransferCancelButton.IsEnabled = false;
+                TransferDoneButton.IsEnabled = true;
+                DownloadManagerTitleText.Text = TransferTitleText.Text;
+                DownloadManagerDetailText.Text = TransferDetailText.Text;
+                DownloadManagerProgressBar.Value = 100;
+                DownloadManagerPercentText.Text = "100%";
+                DownloadManagerEtaText.Text = "ETA: Complete";
+                DownloadManagerCancelButton.IsEnabled = false;
+                return;
+            }
+
+            if (ReleaseAssetFiles.IsExecutable(asset.Name))
+            {
+                Process.Start(new ProcessStartInfo(archivePath) { UseShellExecute = true });
+                TransferTitleText.Text = "Installer opened";
+                TransferDetailText.Text = "Finish installing BlitzDX in the installer window.";
+                TransferEtaText.Text = "ETA: Complete";
+                TransferDoneButton.IsEnabled = true;
+                DownloadManagerTitleText.Text = TransferTitleText.Text;
+                DownloadManagerDetailText.Text = TransferDetailText.Text;
+                DownloadManagerEtaText.Text = "ETA: Complete";
+                DownloadManagerCancelButton.IsEnabled = false;
+                return;
+            }
+
             TransferTitleText.Text = isUpgrade ? "Upgrading..." : "Installing...";
             TransferDetailText.Text = isUpgrade
                 ? "Download complete. Applying the new engine files while keeping your existing data."
@@ -1439,6 +1526,10 @@ public sealed partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            if (transfer.IsProDownload)
+            {
+                transfer.ProPage?.SetQueuedDownloadFailed("Pro download canceled.");
+            }
             TransferTitleText.Text = "Download canceled";
             TransferDetailText.Text = "The partial download was kept. Start this release again to resume it.";
             TransferCancelButton.IsEnabled = false;
@@ -1451,6 +1542,10 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (transfer.IsProDownload)
+            {
+                transfer.ProPage?.SetQueuedDownloadFailed($"Pro download failed: {ex.Message}");
+            }
             TransferTitleText.Text = "Transfer failed";
             TransferDetailText.Text = ex.Message;
             TransferCancelButton.IsEnabled = false;
@@ -1710,45 +1805,7 @@ public sealed partial class MainWindow : Window
 
     private static void ExtractReleaseArchive(string archivePath, string extractionRoot)
     {
-        string root = Path.GetFullPath(extractionRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        using var archive = ZipFile.OpenRead(archivePath);
-        foreach (ZipArchiveEntry entry in archive.Entries)
-        {
-            if (string.IsNullOrWhiteSpace(entry.FullName))
-            {
-                continue;
-            }
-
-            string relativePath = entry.FullName
-                .Replace('/', Path.DirectorySeparatorChar)
-                .Replace('\\', Path.DirectorySeparatorChar);
-            if (Path.IsPathRooted(relativePath) || ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
-            {
-                throw new InvalidDataException("The release ZIP contains an unsafe path or link.");
-            }
-
-            string targetPath = Path.GetFullPath(Path.Combine(root, relativePath));
-            if (!targetPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("The release ZIP contains a path outside its install folder.");
-            }
-
-            if (entry.Name.Length == 0)
-            {
-                Directory.CreateDirectory(targetPath);
-                continue;
-            }
-
-            string? targetParent = Path.GetDirectoryName(targetPath);
-            if (targetParent is not null)
-            {
-                Directory.CreateDirectory(targetParent);
-            }
-
-            using Stream input = entry.Open();
-            using var output = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            input.CopyTo(output);
-        }
+        ReleaseAssetFiles.ExtractArchive(archivePath, extractionRoot);
     }
 
     private static string FindPackageRoot(string extractionRoot)

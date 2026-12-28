@@ -61,6 +61,9 @@
                             <ComboBoxItem Content="10 MB/s" />
                         </ComboBox>
                         <TextBlock Text="Available with BlitzX Hub Pro." FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <TextBlock Text="Free downloads are capped at 1.5 MB/s."
+                                   FontSize="11"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
 
                     <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />

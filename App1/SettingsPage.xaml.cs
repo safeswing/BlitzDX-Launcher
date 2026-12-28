@@ -28,6 +28,7 @@ public sealed partial class SettingsPage : UserControl
 
     public event EventHandler? BackRequested;
     public event EventHandler? ContentViewChanged;
+    public event Action<FreeSubscriptionSettingsPage, string, string, long>? ProDownloadRequested;
 
     public void SetInstallRootPath(string path)
     {
@@ -175,7 +176,10 @@ public sealed partial class SettingsPage : UserControl
 
     private void ShowSubscription()
     {
-        SettingsContentHost.Content = new FreeSubscriptionSettingsPage();
+        var page = new FreeSubscriptionSettingsPage();
+        page.DownloadRequested += (source, url, name, size) =>
+            ProDownloadRequested?.Invoke(source, url, name, size);
+        SettingsContentHost.Content = page;
         ContentViewChanged?.Invoke(this, EventArgs.Empty);
     }
 

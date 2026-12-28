@@ -265,8 +265,12 @@ public sealed class GitHubRelease
         : $"Published {PublishedAtUtc.ToLocalTime():MMM d, yyyy}";
 
     [JsonIgnore]
-    public GitHubReleaseAsset? PreferredAsset =>
-        Assets.FirstOrDefault(asset => asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+    public GitHubReleaseAsset? PreferredAsset => Assets
+        .Where(asset => ReleaseAssetFiles.IsSupported(asset.Name) &&
+                        Uri.TryCreate(asset.BrowserDownloadUrl, UriKind.Absolute, out Uri? uri) &&
+                        uri.Scheme == Uri.UriSchemeHttps)
+        .OrderBy(asset => ReleaseAssetFiles.Preference(asset.Name))
+        .FirstOrDefault();
 
     [JsonIgnore]
     public bool HasDownloadAsset => PreferredAsset is not null;
@@ -320,7 +324,8 @@ public static class ReleaseDownloader
     public static async Task<string> DownloadAsync(
         string downloadUrl,
         IProgress<DownloadProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long maxBytesPerSecond = 1_572_864)
     {
         if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
@@ -334,7 +339,14 @@ public static class ReleaseDownloader
 
         string key = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(downloadUrl)));
         string partialPath = Path.Combine(downloadDirectory, $"{key}.partial");
-        string completedPath = Path.Combine(downloadDirectory, $"{key}.zip");
+        string extension = Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? downloadUri)
+            ? Path.GetExtension(downloadUri.AbsolutePath)
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(extension) || extension.Length > 12)
+        {
+            extension = ".bin";
+        }
+        string completedPath = Path.Combine(downloadDirectory, $"{key}{extension}");
         if (File.Exists(completedPath))
         {
             return completedPath;
@@ -367,6 +379,8 @@ public static class ReleaseDownloader
 
         await using Stream input = await response.Content.ReadAsStreamAsync(cancellationToken);
         long downloaded = existingBytes;
+        var speedLimitClock = System.Diagnostics.Stopwatch.StartNew();
+        long newlyDownloaded = 0;
         await using (var output = new FileStream(
             partialPath,
             append ? FileMode.Append : FileMode.Create,
@@ -386,7 +400,18 @@ public static class ReleaseDownloader
 
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 downloaded += read;
+                newlyDownloaded += read;
                 progress?.Report(new DownloadProgress(downloaded, totalBytes));
+
+                if (maxBytesPerSecond > 0)
+                {
+                    TimeSpan expectedElapsed = TimeSpan.FromSeconds(newlyDownloaded / (double)maxBytesPerSecond);
+                    TimeSpan remainingDelay = expectedElapsed - speedLimitClock.Elapsed;
+                    if (remainingDelay > TimeSpan.Zero)
+                    {
+                        await Task.Delay(remainingDelay, cancellationToken);
+                    }
+                }
             }
 
             await output.FlushAsync(cancellationToken);
