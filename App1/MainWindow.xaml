@@ -113,7 +113,7 @@
                             </Grid>
                         </Button>
                         <TextBlock x:Name="AppVersionText"
-                                   Text="v26.11"
+                                   Text="v26.12"
                                    Margin="56,0,8,0"
                                    FontSize="10"
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
